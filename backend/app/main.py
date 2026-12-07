@@ -4,13 +4,15 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import os
 import time
+import logging
+from uuid import uuid4
 from collections import defaultdict, deque
 
 from app.api.v1.routes import router
-from app.core.database import Base, engine
-from app.models import models
+from app.core.database import engine
+from app.models import models  # register ORM metadata for migrations
 
-Base.metadata.create_all(bind=engine)
+logger = logging.getLogger("ai_guardian.api")
 
 app = FastAPI(title="AI Guardian API", version="2.0.0")
 allowed_origins = [
@@ -55,9 +57,18 @@ _api_requests: dict[str, deque[float]] = defaultdict(deque)
 
 @app.middleware("http")
 async def security_middleware(request: Request, call_next):
+    request_id = request.headers.get("x-request-id") or str(uuid4())
+    request.state.request_id = request_id
     content_length = request.headers.get("content-length")
-    if content_length and int(content_length) > 1_048_576:
-        return JSONResponse(status_code=413, content={"detail": "Request body too large"})
+    if content_length:
+        try:
+            content_length_value = int(content_length)
+        except ValueError:
+            return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header"})
+        if content_length_value < 0:
+            return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header"})
+        if content_length_value > 1_048_576:
+            return JSONResponse(status_code=413, content={"detail": "Request body too large"})
 
     limit = int(os.getenv("API_RATE_LIMIT_PER_MINUTE", "120"))
     key = request.client.host if request.client else "unknown"
@@ -66,10 +77,20 @@ async def security_middleware(request: Request, call_next):
     while window and now - window[0] > 60:
         window.popleft()
     if len(window) >= limit:
-        return JSONResponse(status_code=429, content={"detail": "API rate limit exceeded"})
+        response = JSONResponse(status_code=429, content={"detail": "API rate limit exceeded"})
+        response.headers["Retry-After"] = "60"
+        response.headers["X-Request-ID"] = request_id
+        return response
     window.append(now)
 
-    response = await call_next(request)
+    started = time.monotonic()
+    try:
+        response = await call_next(request)
+    except Exception:
+        logger.exception("request_failed", extra={"request_id": request_id, "path": request.url.path})
+        raise
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Response-Time-Ms"] = str(round((time.monotonic() - started) * 1000, 2))
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -85,4 +106,10 @@ async def value_error_handler(request: Request, exc: ValueError):
 
 @app.exception_handler(Exception)
 async def internal_error_handler(request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+    request_id = getattr(request.state, "request_id", "unknown")
+    logger.exception("unhandled_exception", exc_info=exc, extra={"request_id": request_id})
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error", "request_id": request_id},
+        headers={"X-Request-ID": request_id},
+    )

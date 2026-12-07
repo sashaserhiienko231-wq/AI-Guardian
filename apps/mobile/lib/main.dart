@@ -7,6 +7,7 @@ import 'app/app_shell.dart';
 import 'app/design_system.dart';
 import 'app/providers.dart';
 import 'screens/assistant_page.dart';
+import 'screens/auth_page.dart';
 import 'screens/dashboard_page.dart';
 import 'screens/history_page.dart';
 import 'screens/learning_page.dart';
@@ -27,9 +28,14 @@ Future<void> main() async {
   );
 }
 
-GoRouter _createRouter() => GoRouter(
+GoRouter _createRouter(WidgetRef ref) => GoRouter(
   initialLocation: '/dashboard',
   routes: [
+    GoRoute(path: '/login', builder: (context, state) => const AuthPage()),
+    GoRoute(
+      path: '/register',
+      builder: (context, state) => const AuthPage(registration: true),
+    ),
     ShellRoute(
       builder: (context, state, child) =>
           AppShell(location: state.uri.path, child: child),
@@ -47,6 +53,15 @@ GoRouter _createRouter() => GoRouter(
       ],
     ),
   ],
+  redirect: (context, state) {
+    final auth = ref.read(authProvider);
+    final isAuthRoute =
+        state.uri.path == '/login' || state.uri.path == '/register';
+    if (auth.loading) return null;
+    if (!auth.authenticated && !isAuthRoute) return '/login';
+    if (auth.authenticated && isAuthRoute) return '/dashboard';
+    return null;
+  },
 );
 
 GoRoute _route(String path, Widget child) => GoRoute(
@@ -85,7 +100,7 @@ class AiGuardianApp extends ConsumerStatefulWidget {
 }
 
 class _AiGuardianAppState extends ConsumerState<AiGuardianApp> {
-  late final GoRouter _router = _createRouter();
+  late final GoRouter _router = _createRouter(ref);
 
   @override
   void dispose() {

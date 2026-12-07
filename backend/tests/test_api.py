@@ -1,7 +1,15 @@
 from fastapi.testclient import TestClient
+from uuid import uuid4
 
 from app.main import app
+from app.core.database import Base, engine
+from app.models import models  # register ORM metadata for the isolated test database
 
+Base.metadata.create_all(bind=engine)
+with engine.begin() as connection:
+    columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(scan_history)")}
+    if "owner_id" not in columns:
+        connection.exec_driver_sql("ALTER TABLE scan_history ADD COLUMN owner_id VARCHAR(36)")
 client = TestClient(app)
 
 
@@ -9,6 +17,12 @@ def test_health():
     response = client.get("/api/v1/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+
+
+def test_invalid_content_length_is_rejected_cleanly():
+    response = client.get("/api/v1/health", headers={"Content-Length": "not-a-number"})
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid Content-Length header"
 
 
 def test_url_scan_and_history():
@@ -118,6 +132,46 @@ def test_openai_missing_key_is_reported(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     response = client.post("/api/v1/assistant/chat", json={"message": "Explain phishing"})
     assert response.status_code == 503
+
+
+def test_auth_registration_refresh_rotation_and_logout(monkeypatch):
+    monkeypatch.setenv("AUTH_SIGNING_KEY", "test-signing-key-012345678901234567890123")
+    email = f"phase12-{uuid4()}@example.com"
+    registered = client.post("/api/v1/auth/register", json={"email": email, "password": "correct horse battery staple"})
+    assert registered.status_code == 200
+    tokens = registered.json()
+    assert "password" not in registered.text
+    refreshed = client.post("/api/v1/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
+    assert refreshed.status_code == 200
+    rotated = refreshed.json()
+    replay = client.post("/api/v1/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
+    assert replay.status_code == 401
+    logged_out = client.post("/api/v1/auth/logout", json={"refresh_token": rotated["refresh_token"]})
+    assert logged_out.status_code == 204
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": rotated["refresh_token"]}).status_code == 401
+
+
+def test_auth_invalid_credentials(monkeypatch):
+    monkeypatch.setenv("AUTH_SIGNING_KEY", "test-signing-key-012345678901234567890123")
+    response = client.post("/api/v1/auth/login", json={"email": "missing@example.com", "password": "wrong password"})
+    assert response.status_code == 401
+
+
+def test_authenticated_history_isolation(monkeypatch):
+    monkeypatch.setenv("AUTH_SIGNING_KEY", "test-signing-key-012345678901234567890123")
+    def register(email):
+        return client.post("/api/v1/auth/register", json={"email": email, "password": "correct horse battery staple"}).json()
+    first = register(f"owner-a-{uuid4()}@example.com")
+    second = register(f"owner-b-{uuid4()}@example.com")
+    scan = client.post("/api/v1/scanner/url", headers={"Authorization": f"Bearer {first['access_token']}"}, json={"url": "https://example.com"})
+    assert scan.status_code == 200
+    scan_id = scan.json()["id"]
+    own = client.get("/api/v1/history", headers={"Authorization": f"Bearer {first['access_token']}"})
+    other = client.get("/api/v1/history", headers={"Authorization": f"Bearer {second['access_token']}"})
+    assert any(item["id"] == scan_id for item in own.json()["items"])
+    assert all(item["id"] != scan_id for item in other.json()["items"])
+    assert client.get(f"/api/v1/history/{scan_id}", headers={"Authorization": f"Bearer {second['access_token']}"}).status_code == 404
+    assert client.delete(f"/api/v1/history/{scan_id}", headers={"Authorization": f"Bearer {second['access_token']}"}).status_code == 404
 
 
 def test_production_mode_fails_closed_without_token(monkeypatch):

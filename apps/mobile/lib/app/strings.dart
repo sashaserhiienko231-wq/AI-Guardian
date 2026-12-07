@@ -496,4 +496,26 @@ class AppStrings {
     'A QR code can hide its destination. Preview the decoded address, inspect its domain, and avoid entering passwords or payment details after scanning an unexpected code. When in doubt, navigate to the organization through a trusted route instead.',
     'QR-код може приховувати адресу переходу. Перегляньте розпізнану адресу та домен; не вводьте паролі чи платіжні дані після сканування неочікуваного коду. Якщо сумніваєтеся, відкрийте сайт організації перевіреним способом.',
   );
+  String get signIn => _text('Sign in', 'Увійти');
+  String get signUp => _text('Create account', 'Створити акаунт');
+  String get email => _text('Email', 'Електронна пошта');
+  String get authPassword => _text('Password', 'Пароль');
+  String get authEmailRequired =>
+      _text('Enter your email.', 'Введіть електронну пошту.');
+  String get authPasswordRequired =>
+      _text('Enter your password.', 'Введіть пароль.');
+  String get authPasswordShort => _text(
+    'Use at least 12 characters.',
+    'Використайте щонайменше 12 символів.',
+  );
+  String get authSwitchToRegister =>
+      _text('Need an account? Create one', 'Немає акаунта? Створіть його');
+  String get authSwitchToLogin =>
+      _text('Already have an account? Sign in', 'Вже маєте акаунт? Увійдіть');
+  String get authWelcome =>
+      _text('Secure your workspace', 'Захистіть свій робочий простір');
+  String get authSessionExpired => _text(
+    'Your session expired. Please sign in again.',
+    'Сесія завершилася. Увійдіть знову.',
+  );
 }

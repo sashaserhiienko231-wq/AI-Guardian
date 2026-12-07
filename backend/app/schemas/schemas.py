@@ -53,3 +53,23 @@ class AssistantRequest(BaseModel):
 class LearningProgress(BaseModel):
     completed_lessons: list[str] = Field(default_factory=list)
     quiz_results: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=12, max_length=128)
+
+
+class LoginRequest(RegisterRequest):
+    pass
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str = Field(min_length=32, max_length=256)
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int

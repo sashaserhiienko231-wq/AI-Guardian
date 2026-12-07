@@ -5,6 +5,7 @@ pydantic-settings>=2.6
 sqlalchemy>=2.0
 alembic>=1.14
 httpx>=0.28
+google-genai>=1.0
 python-multipart>=0.0.18
 pytest>=8.3
 pandas>=2.2

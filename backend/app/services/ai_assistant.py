@@ -72,10 +72,55 @@ class OpenAIAssistant(AssistantProvider):
             raise RuntimeError("AI provider is unavailable") from exc
 
 
+class GeminiAssistant(AssistantProvider):
+    """Google Gemini provider; the SDK and API key remain server-side."""
+
+    def __init__(self) -> None:
+        self.api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        self.model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+        self._client_instance = None
+
+    def _client(self):
+        if not self.api_key:
+            raise RuntimeError("Gemini API key is not configured")
+        try:
+            from google import genai
+        except ImportError as exc:
+            raise RuntimeError("Gemini provider SDK is not installed") from exc
+        if self._client_instance is None:
+            self._client_instance = genai.Client(api_key=self.api_key)
+        return self._client_instance
+
+    def status(self) -> dict:
+        if not self.api_key:
+            return {"provider": "gemini", "available": False, "configured": False, "model": self.model}
+        try:
+            self._client()
+            return {"provider": "gemini", "available": True, "configured": True, "model": self.model}
+        except (RuntimeError, OSError):
+            return {"provider": "gemini", "available": False, "configured": True, "model": self.model}
+
+    def chat(self, message: str) -> dict:
+        if not message.strip():
+            raise RuntimeError("AI message cannot be empty")
+        try:
+            response = self._client().models.generate_content(model=self.model, contents=message)
+            answer = getattr(response, "text", None) or ""
+            if not answer.strip():
+                raise RuntimeError("Gemini returned an empty response")
+            return {"answer": answer, "provider": "gemini", "ai_generated": True, "verified": False}
+        except RuntimeError:
+            raise
+        except Exception as exc:
+            raise RuntimeError("Gemini provider is unavailable") from exc
+
+
 def get_assistant_provider() -> AssistantProvider:
     provider = os.getenv("AI_PROVIDER", "local").lower()
     if provider == "ollama":
         return OllamaAssistant()
     if provider == "openai":
         return OpenAIAssistant()
+    if provider == "gemini":
+        return GeminiAssistant()
     return LocalAssistant()

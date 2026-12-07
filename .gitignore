@@ -1,7 +1,11 @@
-# Environment and secrets
+# ==========================================
+# ENVIRONMENT AND SECRETS
+# ==========================================
+
 .env
 .env.*
 !.env.example
+
 secrets/
 credentials/
 *.pem
@@ -9,7 +13,10 @@ credentials/
 *.pfx
 *.key
 
-# Python
+# ==========================================
+# PYTHON
+# ==========================================
+
 __pycache__/
 **/__pycache__/
 *.py[cod]
@@ -20,7 +27,10 @@ venv/
 .ruff_cache/
 *.egg-info/
 
-# Flutter and Dart
+# ==========================================
+# FLUTTER AND DART
+# ==========================================
+
 apps/mobile/build/
 apps/mobile/.dart_tool/
 apps/mobile/.flutter-plugins
@@ -31,7 +41,10 @@ apps/mobile/.idea/
 apps/mobile/*.iml
 apps/mobile/android/*.iml
 
-# Android signing and local configuration
+# ==========================================
+# ANDROID SIGNING AND LOCAL CONFIGURATION
+# ==========================================
+
 apps/mobile/android/.gradle/
 apps/mobile/android/build/
 apps/mobile/android/app/build/
@@ -43,26 +56,43 @@ android/key.properties
 *.jks
 *.keystore
 
-# Android and release build output
+# ==========================================
+# ANDROID AND RELEASE BUILD OUTPUT
+# ==========================================
+
 *.apk
 *.aab
 artifacts/
 
-# Local databases and user data
+# ==========================================
+# LOCAL DATABASES AND USER DATA
+# ==========================================
+
 *.db
 *.sqlite
 *.sqlite3
 backend/*.db
 backend/*.sqlite
 
-# Logs and operating-system files
+# ==========================================
+# LOGS AND TEMPORARY FILES
+# ==========================================
+
 *.log
 *.tmp
+
+# ==========================================
+# OPERATING SYSTEM FILES
+# ==========================================
+
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# IDE and editor files
+# ==========================================
+# IDE AND EDITOR FILES
+# ==========================================
+
 .vscode/
 .idea/
 *.code-workspace

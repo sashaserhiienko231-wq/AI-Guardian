@@ -368,7 +368,13 @@ class SurfaceCard extends StatelessWidget {
                 bottom: 0,
                 child: Container(width: 3, color: accent),
               ),
-            Padding(padding: padding, child: child),
+            Padding(
+              padding: padding,
+              child: Material(
+                type: MaterialType.transparency,
+                child: child,
+              ),
+            ),
           ],
         ),
       ),

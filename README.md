@@ -166,6 +166,16 @@ The default configuration does not require a secret.
 Set `AI_PROVIDER=openai` and `OPENAI_API_KEY` only in a local environment or
 deployment secret store. Never commit an API key.
 
+## Google Gemini
+
+Set `AI_PROVIDER=gemini`, `GEMINI_MODEL` (for example `gemini-2.0-flash`), and
+`GEMINI_API_KEY` only in the server environment. For Docker Compose, place
+these values in the repository-root `.env` file (the same directory as
+`docker-compose.yml`); Compose loads that file for the backend container. The
+backend does not automatically load `.env` when started directly with Uvicorn,
+so export the variables in the shell or use a deployment secret store. Never
+place the key in Flutter configuration, APK, Windows EXE, or Git.
+
 ## Environment variables
 
 The complete safe template is [.env.example](.env.example). Android production

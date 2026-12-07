@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'strings.dart';
 
@@ -11,7 +12,7 @@ const baseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'http://localhost:8000',
 );
-const apiToken = String.fromEnvironment('API_AUTH_TOKEN');
+const _secureStorage = FlutterSecureStorage();
 
 final sharedPreferencesProvider = Provider<SharedPreferences>(
   (ref) =>
@@ -41,9 +42,7 @@ class ApiClient {
           baseUrl: baseUrl,
           connectTimeout: const Duration(seconds: 8),
           receiveTimeout: const Duration(seconds: 8),
-          headers: apiToken.isEmpty
-              ? null
-              : {'Authorization': 'Bearer $apiToken'},
+          headers: null,
         ),
       ) {
     dio.interceptors.add(
@@ -61,12 +60,19 @@ class ApiClient {
   }
 
   final Dio dio;
+  String? accessToken;
+
+  void setAccessToken(String? token) => accessToken = token;
 
   Future<Map<String, dynamic>> post(
     String path,
     Map<String, dynamic> body,
   ) async {
-    final data = (await dio.post<Object?>(path, data: body)).data;
+    final data = (await dio.post<Object?>(
+      path,
+      data: body,
+      options: _authOptions(),
+    )).data;
     if (data is! Map) {
       throw const FormatException('Expected an object from the security API.');
     }
@@ -74,7 +80,7 @@ class ApiClient {
   }
 
   Future<List<dynamic>> getList(String path) async {
-    final data = (await dio.get<Object?>(path)).data;
+    final data = (await dio.get<Object?>(path, options: _authOptions())).data;
     if (data is! List) {
       throw const FormatException('Expected a list from the security API.');
     }
@@ -82,13 +88,104 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> getMap(String path) async {
-    final data = (await dio.get<Object?>(path)).data;
+    final data = (await dio.get<Object?>(path, options: _authOptions())).data;
     if (data is! Map) {
       throw const FormatException('Expected an object from the security API.');
     }
     return Map<String, dynamic>.from(data);
   }
+
+  Options _authOptions() => Options(
+    headers: accessToken == null
+        ? null
+        : {'Authorization': 'Bearer $accessToken'},
+  );
 }
+
+class AuthState {
+  const AuthState({this.accessToken, this.refreshToken, this.loading = false});
+  final String? accessToken;
+  final String? refreshToken;
+  final bool loading;
+  bool get authenticated => accessToken != null;
+}
+
+class AuthController extends Notifier<AuthState> {
+  @override
+  AuthState build() {
+    _restore();
+    return const AuthState(loading: true);
+  }
+
+  Future<void> _restore() async {
+    final access = await _secureStorage.read(key: 'access_token');
+    final refresh = await _secureStorage.read(key: 'refresh_token');
+    ref.read(apiProvider).setAccessToken(access);
+    state = AuthState(accessToken: access, refreshToken: refresh);
+  }
+
+  Future<void> login(String email, String password) =>
+      _authenticate('/api/v1/auth/login', email, password);
+  Future<void> register(String email, String password) =>
+      _authenticate('/api/v1/auth/register', email, password);
+
+  Future<void> _authenticate(String path, String email, String password) async {
+    state = AuthState(
+      accessToken: state.accessToken,
+      refreshToken: state.refreshToken,
+      loading: true,
+    );
+    final result = await ref.read(apiProvider).post(path, {
+      'email': email,
+      'password': password,
+    });
+    await _store(result);
+  }
+
+  Future<void> logout() async {
+    if (state.refreshToken != null) {
+      try {
+        await ref.read(apiProvider).post('/api/v1/auth/logout', {
+          'refresh_token': state.refreshToken,
+        });
+      } catch (_) {}
+    }
+    await _secureStorage.deleteAll();
+    ref.read(apiProvider).setAccessToken(null);
+    state = const AuthState();
+  }
+
+  Future<bool> refresh() async {
+    final refreshToken = state.refreshToken;
+    if (refreshToken == null) return false;
+    try {
+      final result = await ref.read(apiProvider).post('/api/v1/auth/refresh', {
+        'refresh_token': refreshToken,
+      });
+      await _store(result);
+      return true;
+    } catch (_) {
+      await logout();
+      return false;
+    }
+  }
+
+  Future<void> _store(Map<String, dynamic> result) async {
+    final access = result['access_token'] as String?;
+    final refresh = result['refresh_token'] as String?;
+    if (access == null || refresh == null) {
+      throw const FormatException('Invalid authentication response.');
+    }
+    await _secureStorage.write(key: 'access_token', value: access);
+    await _secureStorage.write(key: 'refresh_token', value: refresh);
+    ref.read(apiProvider).setAccessToken(access);
+    state = AuthState(accessToken: access, refreshToken: refresh);
+  }
+}
+
+final authProvider = NotifierProvider<AuthController, AuthState>(
+  AuthController.new,
+);
 
 final apiProvider = Provider<ApiClient>(
   (ref) => ApiClient(

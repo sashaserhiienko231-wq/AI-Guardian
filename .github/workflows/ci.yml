@@ -26,6 +26,19 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m compileall -q app tests
       - run: python -m pytest -q
+      - run: python -m pip install --quiet bandit pip-audit
+      - run: bandit -r app -q
+      - run: pip-audit -r requirements.txt
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v4
 
   flutter:
     runs-on: ubuntu-latest
