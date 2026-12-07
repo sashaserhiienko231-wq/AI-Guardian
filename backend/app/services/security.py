@@ -4,8 +4,9 @@ import re
 import string
 import socket
 import time
+from datetime import datetime, timezone
 from ipaddress import ip_address, ip_network
-from urllib.parse import urlparse
+from urllib.parse import urldefrag, urlparse
 
 import httpx
 
@@ -24,78 +25,93 @@ SIMILAR_BRANDS = {
     "binance": ("binance.com",),
 }
 
-_SAFE_BROWSING_CACHE: dict[str, tuple[float, bool]] = {}
+_SAFE_BROWSING_CACHE: dict[str, tuple[float, bool | None]] = {}
 _SAFE_BROWSING_CACHE_SECONDS = 300
+_SAFE_BROWSING_CACHE_MAX_ENTRIES = 1024
 
 
-def _levenshtein(left: str, right: str) -> int:
-    previous = list(range(len(right) + 1))
-    for i, left_char in enumerate(left, 1):
-        current = [i]
-        for j, right_char in enumerate(right, 1):
-            current.append(min(current[-1] + 1, previous[j] + 1,
-                                previous[j - 1] + (left_char != right_char)))
-        previous = current
-    return previous[-1]
+def external_reputation_enabled() -> bool:
+    """Return whether external URL reputation lookups (Google Safe Browsing) are enabled."""
+    return os.getenv("ALLOW_EXTERNAL_REPUTATION_CHECKS", "true").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
 
 
-def _loaded_blocklist() -> set[str]:
-    domains: set[str] = set()
-    path = os.getenv("PHISHING_BLOCKLIST_PATH")
-    if not path:
-        return domains
-    try:
-        for line in open(path, "r", encoding="utf-8"):
-            domain = line.strip().lower().rstrip(".")
-            if domain and not domain.startswith("#"):
-                domains.add(domain)
-    except OSError:
-        return domains
-    return domains
-
-
-def _google_safe_browsing_check(url: str) -> bool:
+def _google_safe_browsing_check(url: str) -> bool | None:
+    if not external_reputation_enabled():
+        return None
     api_key = os.getenv("GOOGLE_SAFE_BROWSING_API_KEY", "").strip()
     if not api_key:
-        return False
-    cached = _SAFE_BROWSING_CACHE.get(url)
+        return None
+    canonical_url, _ = urldefrag(url)
+    cached = _SAFE_BROWSING_CACHE.get(canonical_url)
     now = time.monotonic()
     if cached and now - cached[0] < _SAFE_BROWSING_CACHE_SECONDS:
         return cached[1]
     try:
         response = httpx.post(
-            f"https://safebrowsing.googleapis.com/v4/threatMatches:find?key={api_key}",
+            "https://safebrowsing.googleapis.com/v4/threatMatches:find",
+            headers={"X-Goog-Api-Key": api_key},
             json={
                 "client": {"clientId": "ai-guardian", "clientVersion": "2.0.0"},
                 "threatInfo": {
                     "threatTypes": ["MALWARE_THREAT", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE_THREAT"],
                     "platformTypes": ["ANY_PLATFORM"],
                     "threatEntryTypes": ["URL"],
-                    "threatEntries": [{"url": url}],
+                    "threatEntries": [{"url": canonical_url}],
                 },
             },
             timeout=float(os.getenv("AI_TIMEOUT_SECONDS", "10")),
         )
         response.raise_for_status()
-        dangerous = bool(response.json().get("matches"))
+        payload = response.json()
+        if not isinstance(payload, dict) or (
+            "matches" in payload and not isinstance(payload["matches"], list)
+        ):
+            return None
+        dangerous = bool(payload.get("matches"))
     except (httpx.HTTPError, httpx.TimeoutException, ValueError):
-        dangerous = False
-    _SAFE_BROWSING_CACHE[url] = (now, dangerous)
+        return None
+    if len(_SAFE_BROWSING_CACHE) >= _SAFE_BROWSING_CACHE_MAX_ENTRIES:
+        _SAFE_BROWSING_CACHE.clear()
+    _SAFE_BROWSING_CACHE[canonical_url] = (now, dangerous)
     return dangerous
 
 
-def check_phishing_blocklists(raw_url: str, host: str) -> list[dict[str, str]]:
+def check_phishing_blocklists(
+    raw_url: str,
+    host: str,
+    outcomes: dict[str, str] | None = None,
+    *,
+    check_external: bool = True,
+) -> list[dict[str, str]]:
     findings: list[dict[str, str]] = []
     host = host.lower().rstrip(".")
-    for blocked in _loaded_blocklist():
+    blocklist, blocklist_status = _loaded_blocklist()
+    if outcomes is not None:
+        outcomes["local_blocklist"] = blocklist_status
+    for blocked in blocklist:
         if host == blocked or host.endswith("." + blocked):
             findings.append({
                 "code": "LOCAL_BLOCKLIST",
                 "title": "Listed by local phishing blocklist",
-                "explanation": f"The hostname is present in the configured phishing blocklist.",
+                "explanation": "The hostname is present in the configured phishing blocklist.",
             })
             break
-    if _google_safe_browsing_check(raw_url):
+    external_allowed = check_external and external_reputation_enabled()
+    safe_browsing = _google_safe_browsing_check(raw_url) if external_allowed else None
+    if outcomes is not None:
+        key_configured = bool(os.getenv("GOOGLE_SAFE_BROWSING_API_KEY", "").strip())
+        outcomes["google_safe_browsing"] = (
+            "not_checked" if not check_external
+            else "disabled" if not external_reputation_enabled()
+            else "not_configured" if safe_browsing is None and not key_configured
+            else "unavailable" if safe_browsing is None
+            else "checked"
+        )
+    if safe_browsing is True:
         findings.append({
             "code": "SAFE_BROWSING",
             "title": "Known phishing or unsafe URL",
@@ -148,7 +164,7 @@ PRIVATE_NETWORKS = (
 )
 
 
-def validate_public_url(raw_url: str) -> None:
+def validate_public_url(raw_url: str, *, resolve_dns: bool = True) -> None:
     text = raw_url.strip()
     if not text or len(text) > 2048:
         raise ValueError("URL must contain between 1 and 2048 characters")
@@ -174,7 +190,7 @@ def validate_public_url(raw_url: str) -> None:
     except ValueError:
         literal = None
     if literal is not None:
-        if literal.is_private or literal.is_loopback or literal.is_link_local or literal.is_reserved:
+        if not literal.is_global:
             raise ValueError("Private, loopback, link-local, or reserved IP addresses are not allowed")
     else:
         try:
@@ -195,6 +211,8 @@ def validate_public_url(raw_url: str) -> None:
                 valid_hostname = 2 <= len(labels[-1]) <= 63
         if not valid_hostname:
             raise ValueError("Hostname format is invalid")
+        if not resolve_dns:
+            return
         try:
             addresses = socket.getaddrinfo(ascii_host, port or (443 if parsed.scheme == "https" else 80),
                                            type=socket.SOCK_STREAM)
@@ -204,13 +222,18 @@ def validate_public_url(raw_url: str) -> None:
             raise ValueError("Hostname resolved to no addresses")
         for address in addresses:
             resolved = ip_address(address[4][0].split("%", 1)[0])
-            if resolved.is_private or resolved.is_loopback or resolved.is_link_local or resolved.is_reserved:
+            if not resolved.is_global:
                 raise ValueError("Hostname resolves to a private or restricted address")
 
 
-def analyze_url(raw_url: str) -> dict:
+def analyze_url(
+    raw_url: str,
+    *,
+    resolve_dns: bool = True,
+    check_external: bool = True,
+) -> dict:
     text = raw_url.strip()
-    validate_public_url(text)
+    validate_public_url(text, resolve_dns=resolve_dns)
     if not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", text):
         raise ValueError("URL must include a supported scheme")
 
@@ -224,6 +247,8 @@ def analyze_url(raw_url: str) -> dict:
     indicators: list[dict[str, str]] = []
     explanations: list[str] = []
     actions: list[str] = []
+    methods = ["hostname_validation", "rule_based_indicators", "domain_similarity"]
+    checked_at = datetime.now(timezone.utc).isoformat()
     host = parsed.hostname.lower().rstrip(".")
     suspicious_keywords = ("login", "verify", "secure", "account", "update", "bonus", "wallet", "confirm")
 
@@ -234,7 +259,12 @@ def analyze_url(raw_url: str) -> dict:
         explanations.append(explanation)
 
     if parsed.scheme == "http":
-        add(18, "NO_TLS", "Unencrypted connection", "The URL uses HTTP; traffic can be intercepted.")
+        add(
+            18,
+            "NO_TLS",
+            "Unencrypted connection",
+            "The URL uses HTTP without TLS encryption; this is a privacy risk, not proof of fraud.",
+        )
     try:
         ip_address(host)
         add(35, "IP_HOST", "IP address used as host", "Legitimate services commonly use domain names.")
@@ -265,22 +295,85 @@ def analyze_url(raw_url: str) -> dict:
     if not indicators:
         actions.append("The URL has no rule-based indicators; verify the sender and destination before visiting.")
 
-    for finding in check_phishing_blocklists(text, host):
+    reputation_outcomes: dict[str, str] = {}
+    for finding in check_phishing_blocklists(
+        text,
+        host,
+        reputation_outcomes,
+        check_external=check_external,
+    ):
         add(70 if finding["code"] == "LOCAL_BLOCKLIST" else 80,
             finding["code"], finding["title"], finding["explanation"])
     for finding in find_brand_similarity(host):
         add(35, finding["code"], finding["title"], finding["explanation"])
+    if reputation_outcomes.get("google_safe_browsing") not in {"not_configured", "not_checked", "disabled"}:
+        methods.append("google_safe_browsing")
+    if reputation_outcomes.get("local_blocklist") != "not_configured":
+        methods.append("local_phishing_blocklist")
     if parsed.scheme == "http":
         actions.append("Prefer HTTPS or use a known official page.")
     actions.extend(["Do not enter credentials or payment details.", "Open only after confirming the source."])
 
     score = min(100, score)
-    category = "Safe" if score < 20 else "Low" if score < 40 else "Medium" if score < 65 else "High" if score < 85 else "Critical"
-    return {"risk_score": score, "risk_category": category, "indicators": indicators,
-            "explanations": explanations, "recommended_actions": list(dict.fromkeys(actions))}
+    reputation_failed = any(status == "unavailable" for status in reputation_outcomes.values())
+    reputation_checked = reputation_outcomes.get("google_safe_browsing") == "checked"
+    confirmed_match = any(
+        item["code"] in {"LOCAL_BLOCKLIST", "SAFE_BROWSING"}
+        for item in indicators
+    )
+    if confirmed_match:
+        status = "Dangerous"
+        category = "CRITICAL" if score >= 85 else "HIGH"
+    elif reputation_failed:
+        status = "Scan Failed"
+        category = "UNKNOWN"
+        explanations.append(
+            "A configured reputation source could not be reached; only local indicators were evaluated."
+        )
+    elif score >= 20:
+        status = "Suspicious"
+        category = "MEDIUM"
+    elif reputation_checked and parsed.scheme == "https" and not indicators:
+        status = "Safe"
+        category = "SAFE"
+    else:
+        status = "Unknown"
+        category = "UNKNOWN"
+        explanations.append(
+            "No high-risk indicators were found, but URL reachability was not tested and safety is not confirmed."
+        )
+    return {
+        "risk_score": score,
+        "risk_category": category,
+        "indicators": indicators,
+        "explanations": explanations,
+        "recommended_actions": list(dict.fromkeys(actions)),
+        "status": status,
+        "checked_at": checked_at,
+        "methods": methods,
+        "reputation_sources": reputation_outcomes,
+        "score_semantics": (
+            "Rule-based risk score from local URL indicators, scaled 0-100. "
+            "It is not a probability, calibrated confidence, or safety guarantee."
+        ),
+        "evidence_level": (
+            "confirmed_reputation_match"
+            if confirmed_match
+            else "heuristic_indicators"
+            if indicators
+            else "no_indicators"
+        ),
+        "redirects_followed": False,
+    }
 
 
-def analyze_email(subject: str, body: str, sender: str, headers: dict[str, str] | None = None) -> dict:
+def analyze_email(
+    subject: str,
+    body: str,
+    sender: str,
+    headers: dict[str, str] | None = None,
+    attachments: list[dict[str, str]] | None = None,
+) -> dict:
     text = f"{subject}\n{body}".lower()
     score = 0
     indicators: list[dict[str, str]] = []
@@ -318,7 +411,9 @@ def analyze_email(subject: str, body: str, sender: str, headers: dict[str, str] 
     sender_domain = ""
     if "@" in sender:
         sender_domain = sender.rsplit("@", 1)[1].lower().strip(">")
-    urls = re.findall(r"https?://[^\s<>]+", body)
+    urls = list(dict.fromkeys(
+        match.rstrip(".,);]") for match in re.findall(r"https?://[^\s<>]+", body)
+    ))[:10]
     for url in urls:
         try:
             host = urlparse(url).hostname or ""
@@ -330,20 +425,85 @@ def analyze_email(subject: str, body: str, sender: str, headers: dict[str, str] 
         except ValueError:
             pass
 
+    analyzed_links = []
+    for url in urls:
+        try:
+            result = analyze_url(url, resolve_dns=False, check_external=False)
+        except ValueError as exc:
+            result = {
+                "status": "Scan Failed",
+                "risk_score": None,
+                "indicators": [],
+                "explanations": [f"Link rejected by scanner validation: {exc}"],
+                "methods": ["URL validation"],
+            }
+        analyzed_links.append({
+            "url": url,
+            "status": result["status"],
+            "risk_score": result["risk_score"],
+            "indicators": result["indicators"],
+            "explanations": result["explanations"],
+        })
+        if result["status"] == "Dangerous":
+            score += 30
+            indicators.append({"code": "DANGEROUS_LINK", "title": "Dangerous link indicator"})
+            explanations.append("A link in the message contains high-risk URL indicators.")
+        elif result["status"] == "Suspicious":
+            score += 18
+            indicators.append({"code": "SUSPICIOUS_LINK", "title": "Suspicious link indicator"})
+            explanations.append("A link in the message contains suspicious URL indicators.")
+
     score = min(100, score)
-    category = "Safe" if score < 20 else "Low" if score < 40 else "Medium" if score < 65 else "High" if score < 85 else "Critical"
+    if score >= 65:
+        status = "Dangerous"
+        category = "CRITICAL" if score >= 85 else "HIGH"
+    elif score >= 20:
+        status = "Suspicious"
+        category = "MEDIUM"
+    else:
+        status = "Unknown"
+        category = "UNKNOWN"
     actions = ["Do not reply with credentials or payment details."]
     if indicators:
         actions.append("Verify the sender using a known official channel.")
     actions.append("Report and delete suspicious messages.")
+
+    suspicious_extensions = {".exe", ".scr", ".js", ".vbs", ".bat", ".cmd", ".lnk", ".msi", ".hta", ".iso"}
+    attachment_findings = []
+    for attachment in attachments or []:
+        name = (attachment.get("name") or "").lower()
+        content_type = (attachment.get("content_type") or "").lower()
+        if any(name.endswith(extension) for extension in suspicious_extensions) or "application/x-msdownload" in content_type:
+            score = min(100, score + 35)
+            attachment_findings.append({"name": name, "risk": "suspicious", "executed": False})
+            indicators.append({"code": "SUSPICIOUS_ATTACHMENT", "title": "Suspicious attachment"})
+            explanations.append("An attachment has a dangerous executable type or extension. It was not opened or executed.")
+
+    if score >= 65:
+        status = "Dangerous"
+        category = "CRITICAL" if score >= 85 else "HIGH"
+    elif score >= 20:
+        status = "Suspicious"
+        category = "MEDIUM"
+
+    links = []
+    for match in re.findall(r"https?://[^\s<>]+", body):
+        cleaned = match.rstrip(".,);]")
+        links.append(cleaned)
+
     return {"risk_score": score, "risk_category": category, "indicators": indicators,
-            "explanations": explanations, "recommended_actions": actions}
+            "explanations": explanations, "recommended_actions": actions,
+            "status": status,
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "sender": sender, "subject": subject, "links": analyzed_links,
+            "attachments": attachment_findings,
+            "methods": ["email_header_and_content_rules", "local_url_structure_checks"]}
 
 
 COMMON_PASSWORDS = {"password", "123456", "12345678", "qwerty", "admin", "letmein", "welcome", "password1"}
 
 
-def analyze_qr(content: str) -> dict:
+def analyze_qr(content: str, *, allow_external: bool = True) -> dict:
     if not content or not content.strip():
         raise ValueError("QR content is required")
     if len(content) > 10000:
@@ -360,7 +520,7 @@ def analyze_qr(content: str) -> dict:
             "recommended_actions": ["Do not open or execute this QR content.", "Delete or report the QR source."],
         }
     if lower.startswith(("http://", "https://")):
-        return analyze_url(text)
+        return analyze_url(text, check_external=allow_external)
     if re.search(r"(password|seed phrase|private key|otp|парол|приватн)", lower):
         return {
             "risk_score": 75,

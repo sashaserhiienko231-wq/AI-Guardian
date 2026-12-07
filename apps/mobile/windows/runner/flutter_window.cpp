@@ -95,8 +95,8 @@ std::optional<flutter::EncodableValue> ScanProcesses() {
       continue;
     }
 
-    const std::wstring normalized_path =
-        NormalizePath(std::wstring(image_path.data(), path_length));
+    const std::wstring full_path(image_path.data(), path_length);
+    const std::wstring normalized_path = NormalizePath(full_path);
     const bool writable_location = std::any_of(
         roots.begin(), roots.end(), [&normalized_path](const std::wstring& root) {
           return IsWithinDirectory(normalized_path, root);
@@ -110,6 +110,8 @@ std::optional<flutter::EncodableValue> ScanProcesses() {
         flutter::EncodableValue(static_cast<int32_t>(entry.th32ProcessID));
     finding[flutter::EncodableValue("name")] =
         flutter::EncodableValue(Utf8FromUtf16(entry.szExeFile));
+    finding[flutter::EncodableValue("path")] =
+        flutter::EncodableValue(Utf8FromUtf16(full_path.c_str()));
     finding[flutter::EncodableValue("reason")] = flutter::EncodableValue(
         "Executable is running from a user-writable Temp or Downloads folder. "
         "This is a risk signal, not proof of malware.");

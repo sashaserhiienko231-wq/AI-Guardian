@@ -30,6 +30,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
   int _page = 1;
   int _total = 0;
   bool _loading = true;
+  int _requestId = 0;
 
   @override
   void initState() {
@@ -45,6 +46,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
   }
 
   Future<void> _load() async {
+    final requestId = ++_requestId;
     setState(() {
       _loading = true;
       _error = null;
@@ -57,6 +59,22 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     if (_scanType != 'all') query['scan_type'] = _scanType;
     final search = _searchController.text.trim();
     if (search.isNotEmpty) query['q'] = search;
+    switch (_severity) {
+      case 'low':
+        query['risk_max'] = '19';
+        break;
+      case 'elevated':
+        query['risk_min'] = '20';
+        query['risk_max'] = '39';
+        break;
+      case 'high':
+        query['risk_min'] = '40';
+        break;
+      default:
+        break;
+    }
+    final cutoff = _dateCutoff();
+    if (cutoff != null) query['created_after'] = cutoff.toIso8601String();
     final path = Uri(
       path: '/api/v1/history',
       queryParameters: query,
@@ -68,7 +86,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       if (items is! List) {
         throw const FormatException('History response did not contain items.');
       }
-      if (mounted) {
+      if (mounted && requestId == _requestId) {
         setState(() {
           _items = items;
           _total = response['total'] is num
@@ -77,7 +95,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         });
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && requestId == _requestId) {
         setState(
           () => _error = friendlyApiError(
             error,
@@ -86,11 +104,14 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         );
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && requestId == _requestId) {
+        setState(() => _loading = false);
+      }
     }
   }
 
   void _searchChanged(String _) {
+    setState(() {});
     _searchTimer?.cancel();
     _searchTimer = Timer(const Duration(milliseconds: 350), () {
       if (!mounted) return;
@@ -115,6 +136,34 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       _page = 1;
     });
     _load();
+  }
+
+  void _changeSeverity(String? value) {
+    if (value == null) return;
+    setState(() {
+      _severity = value;
+      _page = 1;
+    });
+    _load();
+  }
+
+  void _changeDateRange(String? value) {
+    if (value == null) return;
+    setState(() {
+      _dateRange = value;
+      _page = 1;
+    });
+    _load();
+  }
+
+  DateTime? _dateCutoff() {
+    final now = DateTime.now().toUtc();
+    return switch (_dateRange) {
+      'day' => now.subtract(const Duration(hours: 24)),
+      'week' => now.subtract(const Duration(days: 7)),
+      'month' => now.subtract(const Duration(days: 30)),
+      _ => null,
+    };
   }
 
   Future<void> _delete(String id) async {
@@ -161,46 +210,16 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     }
   }
 
-  List<dynamic> _visibleItems() {
-    final now = DateTime.now();
-    final cutoff = switch (_dateRange) {
-      'day' => now.subtract(const Duration(days: 1)),
-      'week' => now.subtract(const Duration(days: 7)),
-      'month' => now.subtract(const Duration(days: 30)),
-      _ => null,
-    };
-
-    return (_items ?? [])
-        .where((item) {
-          if (item is! Map) return false;
-          final score = item['risk_score'] is num
-              ? item['risk_score'] as num
-              : null;
-          if (_severity == 'low' && (score == null || score >= 20)) {
-            return false;
-          }
-          if (_severity == 'elevated' &&
-              (score == null || score < 20 || score >= 40)) {
-            return false;
-          }
-          if (_severity == 'high' && (score == null || score < 40)) {
-            return false;
-          }
-          if (cutoff != null) {
-            final created = DateTime.tryParse(
-              item['created_at']?.toString() ?? '',
-            );
-            if (created == null || created.isBefore(cutoff)) return false;
-          }
-          return true;
-        })
-        .toList(growable: false);
-  }
+  bool get _hasActiveFilters =>
+      _scanType != 'all' ||
+      _severity != 'all' ||
+      _dateRange != 'all' ||
+      _searchController.text.trim().isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings(ref.watch(localeProvider));
-    final visible = _visibleItems();
+    final visible = _items ?? const <dynamic>[];
     final pageCount = (_total / _pageSize).ceil().clamp(1, 1 << 30);
 
     return PageScaffold(
@@ -285,11 +304,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                               ('elevated', strings.elevatedRisk),
                               ('high', strings.highRisk),
                             ],
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() => _severity = value);
-                              }
-                            },
+                            onChanged: _changeSeverity,
                           ),
                         ),
                       ],
@@ -307,11 +322,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                               ('week', strings.lastWeek),
                               ('month', strings.lastMonth),
                             ],
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() => _dateRange = value);
-                              }
-                            },
+                            onChanged: _changeDateRange,
                           ),
                         ),
                         const SizedBox(width: GuardianSpace.md),
@@ -337,13 +348,13 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           else if (!_loading && _items != null && visible.isEmpty)
             EmptyState(
               icon: Icons.search_off_rounded,
-              title: _items!.isEmpty
+              title: _items!.isEmpty && !_hasActiveFilters
                   ? strings.noHistory
                   : strings.noHistoryMatching,
-              message: _items!.isEmpty
+              message: _items!.isEmpty && !_hasActiveFilters
                   ? strings.noScansYet
                   : strings.noHistoryMatching,
-              action: _items!.isEmpty
+              action: _items!.isEmpty && !_hasActiveFilters
                   ? FilledButton.icon(
                       onPressed: () => context.go('/link'),
                       icon: const Icon(Icons.radar_rounded),
@@ -413,9 +424,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           ('elevated', strings.elevatedRisk),
           ('high', strings.highRisk),
         ],
-        onChanged: (value) {
-          if (value != null) setState(() => _severity = value);
-        },
+        onChanged: _changeSeverity,
       ),
       const SizedBox(height: GuardianSpace.md),
       _FilterDropdown(
@@ -427,9 +436,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           ('week', strings.lastWeek),
           ('month', strings.lastMonth),
         ],
-        onChanged: (value) {
-          if (value != null) setState(() => _dateRange = value);
-        },
+        onChanged: _changeDateRange,
       ),
     ],
   );

@@ -25,3 +25,7 @@ def test_trained_model_loads_and_reports_integrity():
     assert result["verified_threat"] is False
     assert len(result["model_sha256"]) == 64
     assert result["model_version"] == "phiusiil-v1"
+    assert "model_score" in result
+    assert "not a statistical probability" in result["score_semantics"]
+    assert "phishing_probability" not in result
+    assert "confidence" not in result

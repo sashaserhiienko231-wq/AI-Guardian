@@ -12,9 +12,13 @@ String riskLabel(AppStrings strings, Object? value) {
     case 'SUSPICIOUS':
     case 'MEDIUM':
       return strings.riskSuspicious;
+    case 'DANGEROUS':
     case 'MALICIOUS':
     case 'HIGH':
+    case 'CRITICAL':
       return strings.riskMalicious;
+    case 'UNKNOWN':
+      return strings.riskUnknown;
     default:
       return value?.toString().isNotEmpty == true
           ? value.toString()
@@ -22,7 +26,42 @@ String riskLabel(AppStrings strings, Object? value) {
   }
 }
 
-Color riskColor(num? score) {
+String scanStatusLabel(AppStrings strings, Object? value) {
+  switch (value?.toString().toUpperCase()) {
+    case 'DANGEROUS':
+      return strings.scanDangerous;
+    case 'SUSPICIOUS':
+      return strings.scanSuspicious;
+    case 'SAFE':
+      return strings.scanSafe;
+    case 'UNKNOWN':
+      return strings.scanUnknown;
+    case 'SCAN FAILED':
+    case 'SCAN_FAILED':
+      return strings.scanFailed;
+    default:
+      return value?.toString() ?? strings.scanUnknown;
+  }
+}
+
+Color riskColor(num? score, {String? status}) {
+  switch (status?.toUpperCase()) {
+    case 'DANGEROUS':
+    case 'MALICIOUS':
+    case 'HIGH':
+    case 'CRITICAL':
+      return GuardianColors.danger;
+    case 'SUSPICIOUS':
+    case 'MEDIUM':
+      return GuardianColors.warning;
+    case 'SAFE':
+    case 'LOW':
+      return GuardianColors.success;
+    case 'UNKNOWN':
+    case 'SCAN FAILED':
+    case 'SCAN_FAILED':
+      return GuardianColors.muted;
+  }
   if (score == null) return GuardianColors.muted;
   if (score >= 40) return GuardianColors.danger;
   if (score >= 20) return GuardianColors.warning;
@@ -53,11 +92,13 @@ class ScanResultCard extends StatelessWidget {
     required this.result,
     required this.strings,
     this.link,
+    this.onAskAssistant,
   });
 
   final Map<String, dynamic> result;
   final AppStrings strings;
   final String? link;
+  final VoidCallback? onAskAssistant;
 
   Uri? _webUri() {
     final uri = Uri.tryParse(link?.trim() ?? '');
@@ -125,10 +166,13 @@ class ScanResultCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final rawScore = result['risk_score'];
     final score = rawScore is num ? rawScore : null;
-    final color = riskColor(score);
+    final status = result['status']?.toString();
+    final color = riskColor(score, status: status);
     final indicators = _mapList(result['indicators']);
     final explanations = _stringList(result['explanations']);
     final actions = _stringList(result['recommended_actions']);
+    final links = _mapList(result['links']);
+    final attachments = _mapList(result['attachments']);
     final prediction = result['ml_prediction'];
     final predictionMap = prediction is Map
         ? {
@@ -153,13 +197,13 @@ class ScanResultCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(GuardianRadius.small),
                 ),
                 child: Icon(
-                  score == null
-                      ? Icons.help_outline
-                      : score >= 40
+                  status == 'Dangerous' || score != null && score >= 40
                       ? Icons.gpp_bad_outlined
-                      : score >= 20
+                      : status == 'Suspicious' || score != null && score >= 20
                       ? Icons.warning_amber_rounded
-                      : Icons.verified_user_outlined,
+                      : status == 'Safe'
+                      ? Icons.search_rounded
+                      : Icons.help_outline,
                   color: color,
                 ),
               ),
@@ -169,7 +213,9 @@ class ScanResultCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      riskLabel(strings, result['risk_category']),
+                      status == null
+                          ? riskLabel(strings, result['risk_category'])
+                          : scanStatusLabel(strings, status),
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -180,6 +226,48 @@ class ScanResultCard extends StatelessWidget {
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
+                    if (result['reputation_sources'] is Map)
+                      Padding(
+                        padding: const EdgeInsets.only(top: GuardianSpace.sm),
+                        child: Text(
+                          '${strings.reputationSources}: '
+                          '${(result['reputation_sources'] as Map).entries.map((entry) => '${entry.key}: ${entry.value}').join(', ')}',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ),
+                    if (score != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: GuardianSpace.sm),
+                        child: Text(
+                          strings.riskScoreDisclosure,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ),
+                    if (status != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: GuardianSpace.sm),
+                        child: Text(
+                          status == 'Safe'
+                              ? strings.safeVerdictDisclosure
+                              : strings.urlScannerCoverageDisclosure,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -206,6 +294,81 @@ class ScanResultCard extends StatelessWidget {
                 valueColor: AlwaysStoppedAnimation<Color>(color),
               ),
             ),
+          if (result['status'] is String ||
+              result['checked_at'] is String ||
+              result['methods'] is List) ...[
+            const SizedBox(height: GuardianSpace.lg),
+            Wrap(
+              spacing: GuardianSpace.sm,
+              runSpacing: GuardianSpace.sm,
+              children: [
+                if (status != null)
+                  StatusBadge(
+                    label: scanStatusLabel(strings, status),
+                    color: color,
+                  ),
+              ],
+            ),
+            if (result['checked_at'] is String)
+              Padding(
+                padding: const EdgeInsets.only(top: GuardianSpace.sm),
+                child: Text(
+                  '${strings.checkedAt}: ${result['checked_at']}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            if (result['methods'] is List)
+              Padding(
+                padding: const EdgeInsets.only(top: GuardianSpace.sm),
+                child: Text(
+                  '${strings.methodsUsed}: ${(result['methods'] as List).join(', ')}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+          if (result['sender'] is String || result['subject'] is String) ...[
+            const SizedBox(height: GuardianSpace.lg),
+            if (result['sender'] is String &&
+                (result['sender'] as String).isNotEmpty)
+              _DetailLine(
+                icon: Icons.person_outline_rounded,
+                text: '${strings.sender}: ${result['sender']}',
+              ),
+            if (result['subject'] is String &&
+                (result['subject'] as String).isNotEmpty)
+              _DetailLine(
+                icon: Icons.subject_rounded,
+                text: '${strings.subject}: ${result['subject']}',
+              ),
+          ],
+          if (links.isNotEmpty) ...[
+            const SizedBox(height: GuardianSpace.lg),
+            SectionHeading(strings.detectedLinks),
+            const SizedBox(height: GuardianSpace.sm),
+            for (final item in links)
+              _DetailLine(
+                icon: Icons.link_rounded,
+                text:
+                    '${item['url'] ?? ''} · ${item['status'] ?? strings.riskUnknown}'
+                    '${item['risk_score'] is num ? ' · risk ${item['risk_score']}' : ''}',
+              ),
+          ],
+          if (attachments.isNotEmpty) ...[
+            const SizedBox(height: GuardianSpace.lg),
+            SectionHeading(strings.attachments),
+            const SizedBox(height: GuardianSpace.sm),
+            for (final item in attachments)
+              _DetailLine(
+                icon: Icons.attach_file_rounded,
+                text:
+                    '${item['name'] ?? ''} · ${item['risk'] ?? strings.riskUnknown}'
+                    '${item['executed'] == false ? ' · not opened' : ''}',
+              ),
+          ],
           if (indicators.isNotEmpty) ...[
             const SizedBox(height: GuardianSpace.xl),
             SectionHeading(strings.indicatorTitle),
@@ -242,19 +405,27 @@ class ScanResultCard extends StatelessWidget {
             SectionHeading(strings.modelPrediction),
             const SizedBox(height: GuardianSpace.sm),
             Text(
-              '${strings.probabilisticPrediction}: ${predictionMap['prediction'] ?? '—'}',
+              '${strings.modelClassification}: ${predictionMap['prediction'] ?? '—'}',
             ),
-            if (predictionMap['confidence'] != null)
+            if (predictionMap['model_score'] is num)
               Text(
-                '${strings.confidence}: ${predictionMap['confidence']}',
+                '${strings.modelScore}: ${predictionMap['model_score']}/100',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             const SizedBox(height: GuardianSpace.xs),
             Text(
-              strings.notConfirmedThreat,
+              strings.modelScoreDisclosure,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
+            ),
+          ],
+          if (onAskAssistant != null) ...[
+            const SizedBox(height: GuardianSpace.md),
+            OutlinedButton.icon(
+              onPressed: onAskAssistant,
+              icon: const Icon(Icons.auto_awesome_outlined),
+              label: Text(strings.askAssistantAboutScan),
             ),
           ],
           if (webUri != null) ...[

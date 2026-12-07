@@ -120,6 +120,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
               strings: strings,
               error: _statisticsError!,
               onRetry: _load,
+              processSupported: ref.watch(processScannerProvider).isSupported,
             ),
             const SizedBox(height: GuardianSpace.lg),
           ],
@@ -286,11 +287,13 @@ class _OfflineOverview extends StatelessWidget {
     required this.strings,
     required this.error,
     required this.onRetry,
+    required this.processSupported,
   });
 
   final AppStrings strings;
   final String error;
   final VoidCallback onRetry;
+  final bool processSupported;
 
   @override
   Widget build(BuildContext context) => SurfaceCard(
@@ -360,7 +363,7 @@ class _OfflineOverview extends StatelessWidget {
               route: '/password',
               color: GuardianColors.success,
             ),
-            if (ProcessScanner.isSupported)
+            if (processSupported)
               _OfflineFeature(
                 strings: strings,
                 title: strings.processSafety,

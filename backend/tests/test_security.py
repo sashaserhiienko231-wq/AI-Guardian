@@ -4,9 +4,103 @@ from app.services.security import analyze_email, analyze_password, analyze_url, 
 
 
 def test_https_url_is_not_automatically_safe():
-    result = analyze_url("https://example.com/login")
+    result = analyze_url("https://example.com/")
     assert result["risk_score"] == 0
-    assert result["risk_category"] == "Safe"
+    assert result["status"] == "Unknown"
+    assert result["risk_category"] == "UNKNOWN"
+    assert result["redirects_followed"] is False
+    assert "not a probability" in result["score_semantics"]
+    assert "confidence" not in result
+
+
+def test_http_and_combined_heuristics_do_not_prove_a_dangerous_site(monkeypatch):
+    monkeypatch.delenv("GOOGLE_SAFE_BROWSING_API_KEY", raising=False)
+    monkeypatch.delenv("PHISHING_BLOCKLIST_PATH", raising=False)
+
+    plain_http = analyze_url("http://example.com/")
+    combined = analyze_url(
+        "http://8.8.8.8/login?redirect=https%3A%2F%2Fexample.com"
+    )
+
+    assert plain_http["status"] == "Unknown"
+    assert plain_http["risk_score"] == 18
+    assert combined["risk_score"] >= 65
+    assert combined["status"] == "Suspicious"
+    assert combined["risk_category"] == "MEDIUM"
+    assert combined["evidence_level"] == "heuristic_indicators"
+
+
+def test_safe_status_requires_successful_reputation_lookup(monkeypatch):
+    import app.services.security as security
+
+    monkeypatch.setenv("GOOGLE_SAFE_BROWSING_API_KEY", "test-key")
+    monkeypatch.delenv("PHISHING_BLOCKLIST_PATH", raising=False)
+    monkeypatch.setattr(
+        security.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [(None, None, None, None, ("8.8.8.8", 443))],
+    )
+    security._SAFE_BROWSING_CACHE.clear()
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {}
+
+    monkeypatch.setattr(security.httpx, "post", lambda *args, **kwargs: Response())
+    assert analyze_url("https://example.com/")["status"] == "Safe"
+
+
+def test_reputation_provider_failure_is_reported_as_scan_failed(monkeypatch):
+    import httpx
+    import app.services.security as security
+
+    monkeypatch.setenv("GOOGLE_SAFE_BROWSING_API_KEY", "test-key")
+    monkeypatch.delenv("PHISHING_BLOCKLIST_PATH", raising=False)
+    monkeypatch.setattr(
+        security.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [(None, None, None, None, ("8.8.8.8", 443))],
+    )
+    security._SAFE_BROWSING_CACHE.clear()
+
+    def unavailable(*args, **kwargs):
+        raise httpx.ConnectError(
+            "Unavailable",
+            request=httpx.Request("POST", "https://safebrowsing.googleapis.com"),
+        )
+
+    monkeypatch.setattr(security.httpx, "post", unavailable)
+    result = analyze_url("https://example.com/")
+    assert result["status"] == "Scan Failed"
+    assert result["reputation_sources"]["google_safe_browsing"] == "unavailable"
+
+
+def test_malformed_reputation_response_is_not_treated_as_clean(monkeypatch):
+    import app.services.security as security
+
+    monkeypatch.setenv("GOOGLE_SAFE_BROWSING_API_KEY", "test-key")
+    monkeypatch.delenv("PHISHING_BLOCKLIST_PATH", raising=False)
+    monkeypatch.setattr(
+        security.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [(None, None, None, None, ("8.8.8.8", 443))],
+    )
+    security._SAFE_BROWSING_CACHE.clear()
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"matches": "unexpected-format"}
+
+    monkeypatch.setattr(security.httpx, "post", lambda *args, **kwargs: Response())
+    result = analyze_url("https://example.com/")
+    assert result["status"] == "Scan Failed"
+    assert result["reputation_sources"]["google_safe_browsing"] == "unavailable"
 
 
 def test_ip_url_is_high_risk():
@@ -69,6 +163,15 @@ def test_ssrf_private_network_rejected():
         validate_public_url("http://192.168.1.20/internal")
 
 
+def test_public_domain_resolving_to_private_ip_is_rejected(monkeypatch):
+    monkeypatch.setattr(
+        "app.services.security.socket.getaddrinfo",
+        lambda *args, **kwargs: [(None, None, None, None, ("127.0.0.1", 443))],
+    )
+    with pytest.raises(ValueError, match="restricted address"):
+        validate_public_url("https://public-looking.example/")
+
+
 def test_ssrf_localhost_rejected():
     with pytest.raises(ValueError):
         validate_public_url("http://localhost:8000/health")
@@ -127,6 +230,25 @@ def test_brand_similarity_detected(monkeypatch):
     assert "BRAND_IMPERSONATION" in [item["code"] for item in result["indicators"]]
 
 
+def test_email_scans_links_without_contacting_them(monkeypatch):
+    import app.services.security as security
+
+    monkeypatch.setenv("GOOGLE_SAFE_BROWSING_API_KEY", "test-key")
+    monkeypatch.setattr(
+        security.httpx,
+        "post",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("email scanner must not send link externally")),
+    )
+    result = analyze_email(
+        "Account update",
+        "Verify your account at https://paypa1-login.example/",
+        "security@example.com",
+    )
+    assert result["status"] == "Dangerous" or result["status"] == "Suspicious"
+    assert result["links"][0]["status"] == "Suspicious"
+    assert result["links"][0]["url"] == "https://paypa1-login.example/"
+
+
 def test_official_brand_domain_not_flagged(monkeypatch):
     monkeypatch.delenv("GOOGLE_SAFE_BROWSING_API_KEY", raising=False)
     monkeypatch.delenv("PHISHING_BLOCKLIST_PATH", raising=False)
@@ -141,3 +263,5 @@ def test_local_blocklist_detected(monkeypatch, tmp_path):
     monkeypatch.delenv("GOOGLE_SAFE_BROWSING_API_KEY", raising=False)
     result = analyze_url("https://known-phishing.example/login")
     assert "LOCAL_BLOCKLIST" in [item["code"] for item in result["indicators"]]
+    assert result["status"] == "Dangerous"
+    assert result["evidence_level"] == "confirmed_reputation_match"

@@ -1,16 +1,20 @@
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from app.core.database import Base, DATABASE_URL
+from app.core.database import Base
 from app.models import models
 
 config = context.config
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
 target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
-    context.configure(url=DATABASE_URL, target_metadata=target_metadata, literal_binds=True)
+    database_url = config.get_main_option("sqlalchemy.url")
+    context.configure(
+        url=database_url,
+        target_metadata=target_metadata,
+        literal_binds=True,
+    )
     with context.begin_transaction():
         context.run_migrations()
 

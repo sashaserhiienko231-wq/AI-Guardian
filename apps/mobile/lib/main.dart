@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app_shell.dart';
+import 'app/auth_redirect.dart';
 import 'app/design_system.dart';
 import 'app/providers.dart';
 import 'screens/assistant_page.dart';
@@ -12,9 +15,11 @@ import 'screens/history_page.dart';
 import 'screens/learning_page.dart';
 import 'screens/password_page.dart';
 import 'screens/process_safety_page.dart';
+import 'screens/protection_center_page.dart';
 import 'screens/qr_scanner_page.dart';
 import 'screens/scanner_pages.dart';
 import 'screens/settings_page.dart';
+import 'screens/auth_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,9 +32,12 @@ Future<void> main() async {
   );
 }
 
-GoRouter _createRouter() => GoRouter(
+GoRouter _createRouter(ValueNotifier<AuthStatus> authStatus) => GoRouter(
   initialLocation: '/dashboard',
+  refreshListenable: authStatus,
+  redirect: (context, state) => authRedirect(authStatus.value, state.uri),
   routes: [
+    GoRoute(path: '/login', builder: (context, state) => const AuthPage()),
     ShellRoute(
       builder: (context, state, child) =>
           AppShell(location: state.uri.path, child: child),
@@ -39,11 +47,21 @@ GoRouter _createRouter() => GoRouter(
         _route('/email', const EmailPage()),
         _route('/qr', const QrScannerPage()),
         _route('/password', const PasswordPage()),
-        _route('/assistant', const AssistantPage()),
+        GoRoute(
+          path: '/assistant',
+          builder: (context, state) {
+            final extra = state.extra;
+            final token = extra is Map ? extra['scan_context_token'] : null;
+            return AssistantPage(
+              scanContextToken: token is String ? token : null,
+            );
+          },
+        ),
         _route('/history', const HistoryPage()),
         _route('/learning', const LearningPage()),
         _route('/settings', const SettingsPage()),
         _route('/processes', const ProcessSafetyPage()),
+        _route('/protection', const ProtectionCenterPage()),
       ],
     ),
   ],
@@ -84,17 +102,70 @@ class AiGuardianApp extends ConsumerStatefulWidget {
   ConsumerState<AiGuardianApp> createState() => _AiGuardianAppState();
 }
 
-class _AiGuardianAppState extends ConsumerState<AiGuardianApp> {
-  late final GoRouter _router = _createRouter();
+class _AiGuardianAppState extends ConsumerState<AiGuardianApp>
+    with WidgetsBindingObserver {
+  late final ValueNotifier<AuthStatus> _authStatus;
+  late final GoRouter _router;
+  late final ProviderSubscription<AuthState> _authSubscription;
+  Timer? _connectivityTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _authStatus = ValueNotifier(ref.read(authStateProvider).status);
+    _router = _createRouter(_authStatus);
+    _authSubscription = ref.listenManual<AuthState>(authStateProvider, (
+      previous,
+      next,
+    ) {
+      _authStatus.value = next.status;
+    });
+    WidgetsBinding.instance.addObserver(this);
+    Future.microtask(() {
+      unawaited(ref.read(apiProvider).checkConnectivity());
+      unawaited(ref.read(authStateProvider.notifier).restore());
+      _startConnectivityChecks();
+    });
+  }
+
+  void _startConnectivityChecks() {
+    _connectivityTimer?.cancel();
+    _connectivityTimer = Timer.periodic(
+      const Duration(seconds: 45),
+      (_) => unawaited(ref.read(apiProvider).checkConnectivity()),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(ref.read(apiProvider).checkConnectivity());
+      _startConnectivityChecks();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _connectivityTimer?.cancel();
+      _connectivityTimer = null;
+    }
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _connectivityTimer?.cancel();
+    _authSubscription.close();
     _router.dispose();
+    _authStatus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = ref.watch(authStateProvider);
+    if (auth.status == AuthStatus.initializing) {
+      return const MaterialApp(
+        home: Scaffold(body: Center(child: CircularProgressIndicator())),
+      );
+    }
     final themeMode = ref.watch(themeModeProvider);
     return MaterialApp.router(
       title: 'AI Guardian',

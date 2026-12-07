@@ -7,7 +7,9 @@ import '../app/providers.dart';
 import '../app/strings.dart';
 
 class AssistantPage extends ConsumerStatefulWidget {
-  const AssistantPage({super.key});
+  const AssistantPage({super.key, this.scanContextToken});
+
+  final String? scanContextToken;
 
   @override
   ConsumerState<AssistantPage> createState() => _AssistantPageState();
@@ -18,6 +20,21 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   final _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
   bool _sending = false;
+  String? _scanContextToken;
+
+  @override
+  void initState() {
+    super.initState();
+    _scanContextToken = widget.scanContextToken;
+  }
+
+  @override
+  void didUpdateWidget(covariant AssistantPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scanContextToken != widget.scanContextToken) {
+      _scanContextToken = widget.scanContextToken;
+    }
+  }
 
   @override
   void dispose() {
@@ -43,10 +60,27 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     _scrollToLatest();
 
     try {
-      final response = await ref.read(apiProvider).post(
-        '/api/v1/assistant/chat',
-        {'message': message},
-      );
+      final previousMessages = _messages
+          .where((item) => item.role == 'user' || item.role == 'assistant')
+          .toList();
+      if (previousMessages.isNotEmpty &&
+          previousMessages.last.role == 'user' &&
+          previousMessages.last.text == message) {
+        previousMessages.removeLast();
+      }
+      final history = previousMessages.length <= 20
+          ? previousMessages
+          : previousMessages.sublist(previousMessages.length - 20);
+      final request = <String, dynamic>{
+        'message': message,
+        'history': history
+            .map((item) => {'role': item.role, 'content': item.text})
+            .toList(),
+        if (_scanContextToken != null) 'scan_context_token': _scanContextToken,
+      };
+      final response = await ref
+          .read(apiProvider)
+          .post('/api/v1/assistant/chat', request);
       final answer = response['answer'];
       if (answer is! String || answer.trim().isEmpty) {
         throw const FormatException('The assistant returned no answer.');
@@ -109,6 +143,13 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
           child: Column(
             children: [
               _DisclosureBanner(strings: strings),
+              if (_scanContextToken != null) ...[
+                const SizedBox(height: GuardianSpace.sm),
+                _AttachedScannerContext(
+                  strings: strings,
+                  onRemove: () => setState(() => _scanContextToken = null),
+                ),
+              ],
               const SizedBox(height: GuardianSpace.md),
               SizedBox(
                 height: chatHeight,
@@ -296,6 +337,41 @@ class _DisclosureBanner extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _AttachedScannerContext extends StatelessWidget {
+  const _AttachedScannerContext({
+    required this.strings,
+    required this.onRemove,
+  });
+
+  final AppStrings strings;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => SurfaceCard(
+    padding: const EdgeInsets.symmetric(
+      horizontal: GuardianSpace.md,
+      vertical: GuardianSpace.sm,
+    ),
+    accent: GuardianColors.cyan,
+    child: Row(
+      children: [
+        const Icon(Icons.fact_check_outlined, color: GuardianColors.cyan),
+        const SizedBox(width: GuardianSpace.sm),
+        Expanded(
+          child: Text(
+            strings.assistantScanContextAttached,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        TextButton(
+          onPressed: onRemove,
+          child: Text(strings.clearAssistantScanContext),
         ),
       ],
     ),

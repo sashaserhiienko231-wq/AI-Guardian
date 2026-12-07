@@ -59,14 +59,7 @@ class _QrScannerPageState extends ConsumerState<QrScannerPage> {
       try {
         await _scannerController.stop();
       } catch (_) {
-        if (mounted) {
-          setState(() {
-            _cameraUnavailable = true;
-            _error = AppStrings(
-              ref.read(localeProvider),
-            ).scannerCameraUnavailable;
-          });
-        }
+        if (mounted) setState(() => _cameraUnavailable = true);
       }
     } catch (error) {
       if (mounted) {
@@ -278,6 +271,38 @@ class _QrScannerPageState extends ConsumerState<QrScannerPage> {
                         ),
                         borderRadius: BorderRadius.circular(
                           GuardianRadius.medium,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (!_cameraUnavailable && !_processing && _result == null)
+                Positioned(
+                  left: GuardianSpace.md,
+                  right: GuardianSpace.md,
+                  bottom: GuardianSpace.md,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: GuardianSpace.md,
+                        vertical: GuardianSpace.sm,
+                      ),
+                      decoration: BoxDecoration(
+                        color: GuardianColors.background.withValues(
+                          alpha: 0.86,
+                        ),
+                        borderRadius: BorderRadius.circular(
+                          GuardianRadius.small,
+                        ),
+                        border: Border.all(
+                          color: GuardianColors.border.withValues(alpha: 0.8),
+                        ),
+                      ),
+                      child: Text(
+                        strings.qrCameraGuidance,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: GuardianColors.text,
                         ),
                       ),
                     ),

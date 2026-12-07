@@ -89,8 +89,16 @@ Read [Security](docs/SECURITY.md) and
 cd backend
 python -m pip install -r requirements.txt
 Copy-Item ..\.env.example ..\.env
-python -m uvicorn app.main:app --reload --port 8000
+cd ..
+.\scripts\start_backend.ps1
 ```
+
+The Backend loads the repository-root `.env` without overriding process
+environment variables. Replace the `AUTH_SIGNING_KEY` example with a private
+value of at least 32 characters before registering accounts. Relative SQLite
+URLs are anchored to the `backend` directory, independent of the launch
+working directory. The startup script applies Alembic migrations before
+starting Uvicorn; schema creation is never performed by `Base.metadata.create_all()`.
 
 API documentation is available at `http://localhost:8000/docs`.
 
@@ -120,11 +128,46 @@ Follow [Android keystore setup](docs/ANDROID_KEYSTORE_SETUP.md).
 
 ```powershell
 cd apps/mobile
-flutter build windows --release
+flutter build windows --release --no-tree-shake-icons
 ```
 
 Use the complete generated release directory rather than a standalone executable;
 the executable depends on runtime DLLs and Flutter assets.
+The no-tree-shake option keeps the complete Material Icons font available in
+the release bundle.
+
+## Portable Windows launcher
+
+The one-click Windows package includes the Flutter UI and a self-contained
+FastAPI Backend. Building it requires Flutter, Python 3.11+, the Backend
+requirements, PyInstaller, and the Visual Studio C++ desktop toolchain:
+
+```powershell
+python -m pip install -r backend\requirements.txt
+python -m pip install -r backend\requirements-build.txt
+.\scripts\build_windows.ps1
+```
+
+The script stages source in a unique temporary directory and creates a new,
+timestamped package under `artifacts\windows\`; it does not replace an older
+package or the checked-in Flutter build output. Distribute the complete
+`AG_*` folder and start `AI Guardian.exe`. Python is not required on the target
+PC. The launcher stores the database, DPAPI-protected authentication signing
+key, optional provider configuration, and logs in `%LOCALAPPDATA%\AI Guardian`,
+outside the application folder. Keep that user data folder when updating the
+program. The launcher starts and supervises its own Backend, verifies its
+identity with a per-launch challenge over a private inherited pipe, and refuses
+to connect to any service already using the API port. The package includes its
+x64 Visual C++ runtime DLLs.
+
+On first launch from a Release folder inside the project checkout, the launcher
+can migrate an existing project-root `GEMINI_API_KEY` or `GOOGLE_API_KEY` from
+`.env` into `%LOCALAPPDATA%\AI Guardian\provider-credentials.dpapi` using the
+current Windows user's DPAPI protection. It may also import the existing
+`AUTH_SIGNING_KEY` into its separate DPAPI file when that file does not exist.
+Neither migration modifies `.env`, and the Release package contains no API
+key. A migrated Gemini key selects the Gemini provider automatically; do not
+put API keys in `config.env`.
 
 ## Web build
 

@@ -20,6 +20,7 @@ class AppStrings {
   String get learningCenter => _text('Learning center', 'Навчальний центр');
   String get settings => _text('Settings', 'Налаштування');
   String get processSafety => _text('Process safety', 'Перевірка процесів');
+  String get protectionCenter => _text('Protection center', 'Центр захисту');
   String get collapseSidebar =>
       _text('Collapse sidebar', 'Згорнути бічну панель');
   String get expandSidebar =>
@@ -72,9 +73,28 @@ class AppStrings {
     'A local, read-only review of selected Windows process paths.',
     'Локальна перевірка шляхів процесів Windows лише для читання.',
   );
+  String get protectionSubtitle => _text(
+    'Live status of implemented security modules. This app does not block threats in real time.',
+    'Актуальний стан реалізованих модулів безпеки. Застосунок не блокує загрози в реальному часі.',
+  );
+  String get protectionLoadError => _text(
+    'Protection status could not be loaded from the security service.',
+    'Не вдалося завантажити стан захисту із сервісу безпеки.',
+  );
+  String get automaticMailboxScanning => _text(
+    'Automatic mailbox scanning is not implemented. Email analysis is manual only.',
+    'Автоматичне сканування пошти ще не реалізовано. Доступний лише ручний аналіз листа.',
+  );
+  String get notImplemented => _text('Not implemented', 'Не реалізовано');
+  String get unsupported => _text('Unsupported', 'Не підтримується');
   String get apiConnected => _text('API connected', 'API підключено');
   String get apiUnavailable => _text('API unavailable', 'API недоступний');
   String get apiNotChecked => _text('API not checked', 'API ще не перевірено');
+  String get apiConnecting => _text('Connecting', 'Підключення');
+  String get apiReconnecting => _text('Reconnecting', 'Повторне підключення');
+  String get apiDisconnected => _text('Disconnected', 'Від’єднано');
+  String get apiConnectionError =>
+      _text('Connection error', 'Помилка з’єднання');
   String get apiStatus => _text('API status', 'Стан API');
   String get retry => _text('Try again', 'Спробувати ще');
   String get loading => _text('Loading…', 'Завантаження…');
@@ -179,6 +199,10 @@ class AppStrings {
     'Camera preview is unavailable. You can still inspect a QR image or paste decoded content.',
     'Попередній перегляд камери недоступний. Ви можете перевірити зображення QR-коду або вставити його вміст.',
   );
+  String get qrCameraGuidance => _text(
+    'Place a QR code in the frame. If the camera is unavailable, choose an image or paste the decoded content below.',
+    'Розмістіть QR-код у рамці. Якщо камера недоступна, виберіть зображення або вставте розпізнаний вміст нижче.',
+  );
   String get chooseQrImage => _text('Choose an image', 'Вибрати зображення');
   String get dropQrImage => _text(
     'Drop a QR image here or choose a file',
@@ -212,6 +236,8 @@ class AppStrings {
   String get hidePassword => _text('Hide password', 'Приховати пароль');
   String get analyzeLocally =>
       _text('Analyze on this device', 'Перевірити на пристрої');
+  String get generatePassword =>
+      _text('Generate strong password', 'Згенерувати надійний пароль');
   String get passwordStrength =>
       _text('Pattern strength', 'Складність шаблону');
   String get strong => _text('Strong pattern', 'Надійний шаблон');
@@ -245,9 +271,17 @@ class AppStrings {
   String get aiDisclosureTitle =>
       _text('AI assistant disclosure', 'Про AI-помічника');
   String get aiDisclosure => _text(
-    'Responses are AI-generated and educational. Verify important advice; they are not confirmed security findings.',
-    'Відповіді створює AI для навчальних цілей. Перевіряйте важливі поради — це не підтверджені висновки про загрози.',
+    'AI responses are not verified findings. URLs are not scanned automatically; only an attached URL Scanner result is used as scan evidence. Verify important advice.',
+    'Відповіді AI не є підтвердженими висновками. Посилання не перевіряються автоматично; результат сканера враховується лише якщо його додано до розмови. Перевіряйте важливі поради.',
   );
+  String get assistantScanContextAttached => _text(
+    'A verified URL Scanner result is attached to this conversation.',
+    'До розмови додано підтверджений результат URL Scanner.',
+  );
+  String get clearAssistantScanContext =>
+      _text('Remove result', 'Прибрати результат');
+  String get askAssistantAboutScan =>
+      _text('Ask AI about this result', 'Запитати AI про результат');
   String get localConversation => _text(
     'Conversation is kept in this window only.',
     'Переписка зберігається лише у цьому вікні.',
@@ -392,6 +426,21 @@ class AppStrings {
     'This process is running from a user-writable Temp or Downloads folder. This is a risk signal, not proof of malware.',
     'Процес запущено з доступної для запису папки Temp або Downloads. Це сигнал ризику, а не підтвердження шкідливого ПЗ.',
   );
+  String get processResults =>
+      _text('Processes to review', 'Процеси для перевірки');
+  String get processName => _text('Process', 'Процес');
+  String get processId => 'PID';
+  String get processPath => _text('Executable path', 'Шлях до файлу');
+  String get processSignal => _text('Review signal', 'Сигнал для перевірки');
+  String get searchProcesses => _text('Search processes', 'Пошук процесів');
+  String get sortProcessesByName =>
+      _text('Sort by process name', 'Сортувати за назвою процесу');
+  String get sortProcessesById => _text('Sort by PID', 'Сортувати за PID');
+  String get noProcessesMatching => _text(
+    'No processes match this search.',
+    'За цим пошуком процесів не знайдено.',
+  );
+  String get searchLessons => _text('Search lessons', 'Пошук уроків');
   String get processReadError => _text(
     'Windows could not read the running process information.',
     'Windows не вдалося прочитати інформацію про запущені процеси.',
@@ -405,9 +454,37 @@ class AppStrings {
   String get recommendedActions =>
       _text('Recommended actions', 'Рекомендовані дії');
   String get modelPrediction => _text('Model estimate', 'Оцінка моделі');
-  String get probabilisticPrediction =>
-      _text('Probabilistic classification', 'Імовірнісна класифікація');
-  String get confidence => _text('Confidence', 'Впевненість');
+  String get modelClassification =>
+      _text('Model classification', 'Класифікація моделі');
+  String get modelScore => _text('Model score', 'Оцінка моделі');
+  String get modelScoreDisclosure => _text(
+    'Uncalibrated classifier output, not a probability, confidence, or confirmed threat.',
+    'Некалібрований результат класифікатора, а не ймовірність, впевненість чи підтверджена загроза.',
+  );
+  String get riskScoreDisclosure => _text(
+    'This 0–100 score is a rule-based heuristic, not a probability, confidence, or guarantee of safety.',
+    'Оцінка 0–100 є евристикою на основі правил, а не ймовірністю, впевненістю чи гарантією безпеки.',
+  );
+  String get urlScannerCoverageDisclosure => _text(
+    'The scanner does not open the page, follow redirects, or inspect its live TLS certificate.',
+    'Сканер не відкриває сторінку, не переходить за перенаправленнями й не перевіряє чинний TLS-сертифікат.',
+  );
+  String get safeVerdictDisclosure => _text(
+    'No known indicators were found by the methods shown. This does not guarantee that the site is safe.',
+    'Зазначені методи не виявили відомих ознак. Це не гарантує безпеку сайту.',
+  );
+  String get scanDangerous => _text('Dangerous', 'Небезпечний');
+  String get scanSuspicious => _text('Suspicious', 'Підозрілий');
+  String get scanSafe =>
+      _text('No known indicators', 'Відомих ознак не виявлено');
+  String get scanUnknown => _text('Unknown', 'Невідомо');
+  String get scanFailed => _text('Scan failed', 'Помилка сканування');
+  String get detectedLinks => _text('Links found', 'Знайдені посилання');
+  String get attachments => _text('Attachments', 'Вкладення');
+  String get checkedAt => _text('Checked at', 'Перевірено');
+  String get methodsUsed => _text('Methods', 'Методи');
+  String get reputationSources =>
+      _text('Reputation sources', 'Джерела репутації');
   String get notConfirmedThreat =>
       _text('This is not a confirmed threat.', 'Це не підтверджена загроза.');
   String get openLink => _text('Open link', 'Відкрити посилання');
@@ -420,8 +497,8 @@ class AppStrings {
     'Сканування виявило ознаки ризику. Ви впевнені, що хочете продовжити?',
   );
   String get uncertainLinkPrompt => _text(
-    'The scan did not return a usable risk score. Continue only if you trust this destination.',
-    'Сканування не повернуло коректну оцінку ризику. Продовжуйте, лише якщо довіряєте цій адресі.',
+    'The scan could not establish a reliable verdict. Continue only after verifying this destination independently.',
+    'Сканування не дало змоги визначити надійний результат. Продовжуйте, лише після незалежної перевірки адреси.',
   );
   String get unsafeLink => _text(
     'This result does not contain a valid HTTP or HTTPS link.',
@@ -452,6 +529,10 @@ class AppStrings {
   String get invalidInput => _text(
     'The input is invalid or incomplete.',
     'Дані некоректні або неповні.',
+  );
+  String get authenticationFailed => _text(
+    'The email or password is incorrect.',
+    'Електронна адреса або пароль неправильні.',
   );
   String get apiUnavailableError => _text(
     'The security service is unavailable or the request timed out.',

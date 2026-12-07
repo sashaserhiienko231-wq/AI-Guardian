@@ -220,6 +220,15 @@ class _UrlScannerPageState extends ConsumerState<UrlScannerPage> {
                   result: _result!,
                   strings: strings,
                   link: _controller.text.trim(),
+                  onAskAssistant: _result!['assistant_context_token'] is String
+                      ? () => context.go(
+                          '/assistant',
+                          extra: {
+                            'scan_context_token':
+                                _result!['assistant_context_token'],
+                          },
+                        )
+                      : null,
                 ),
                 const SizedBox(height: GuardianSpace.md),
                 Align(
@@ -310,7 +319,7 @@ class _RecentUrlScan extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final score = scan['risk_score'] is num ? scan['risk_score'] as num : null;
-    final color = riskColor(score);
+    final color = riskColor(score, status: scan['risk_category']?.toString());
     final summary = scan['summary']?.toString() ?? '';
     final date = scan['created_at']?.toString() ?? '';
     return Padding(
@@ -368,6 +377,29 @@ class _EmailPageState extends ConsumerState<EmailPage> {
   Map<String, dynamic>? _result;
   String? _error;
   bool _loading = false;
+  Map<String, dynamic>? _emailStatus;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadEmailStatus);
+  }
+
+  Future<void> _loadEmailStatus() async {
+    try {
+      final status = await ref
+          .read(apiProvider)
+          .getMap('/api/v1/protection/status');
+      if (mounted)
+        setState(
+          () => _emailStatus = status['email'] is Map
+              ? Map<String, dynamic>.from(status['email'] as Map)
+              : null,
+        );
+    } catch (_) {
+      if (mounted) setState(() => _emailStatus = null);
+    }
+  }
 
   @override
   void dispose() {
@@ -431,6 +463,21 @@ class _EmailPageState extends ConsumerState<EmailPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    StatusBadge(
+                      label:
+                          _emailStatus?['status']?.toString() ??
+                          strings.notImplemented,
+                      color: GuardianColors.cyan,
+                      icon: Icons.mark_email_unread_outlined,
+                    ),
+                    const SizedBox(height: GuardianSpace.sm),
+                    Text(
+                      strings.automaticMailboxScanning,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: GuardianSpace.sm),
                     Text(
                       strings.emailWorkspaceHint,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(

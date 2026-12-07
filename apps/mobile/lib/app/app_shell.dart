@@ -27,6 +27,12 @@ class AppShell extends ConsumerWidget {
 
   static final _destinations = <_Destination>[
     _Destination(
+      '/protection',
+      Icons.shield_outlined,
+      _NavigationGroup.protection,
+      (strings) => strings.protectionCenter,
+    ),
+    _Destination(
       '/dashboard',
       Icons.shield_outlined,
       _NavigationGroup.protection,
@@ -584,12 +590,18 @@ class _ApiStatusChip extends ConsumerWidget {
     final color = switch (status) {
       ApiConnectivity.unknown => GuardianColors.warning,
       ApiConnectivity.connected => GuardianColors.success,
-      ApiConnectivity.unavailable => GuardianColors.danger,
+      ApiConnectivity.connecting ||
+      ApiConnectivity.reconnecting => GuardianColors.warning,
+      ApiConnectivity.disconnected ||
+      ApiConnectivity.error => GuardianColors.danger,
     };
     final label = switch (status) {
       ApiConnectivity.unknown => strings.apiNotChecked,
       ApiConnectivity.connected => strings.apiConnected,
-      ApiConnectivity.unavailable => strings.apiUnavailable,
+      ApiConnectivity.connecting => strings.apiConnecting,
+      ApiConnectivity.reconnecting => strings.apiReconnecting,
+      ApiConnectivity.disconnected => strings.apiDisconnected,
+      ApiConnectivity.error => strings.apiConnectionError,
     };
 
     return Tooltip(
@@ -597,11 +609,14 @@ class _ApiStatusChip extends ConsumerWidget {
       child: StatusBadge(
         label: compact ? 'API' : label,
         color: color,
-        icon: status == ApiConnectivity.unknown
-            ? Icons.help_outline
-            : status == ApiConnectivity.connected
-            ? Icons.check_circle_outline
-            : Icons.cloud_off_outlined,
+        icon: switch (status) {
+          ApiConnectivity.unknown => Icons.help_outline,
+          ApiConnectivity.connected => Icons.check_circle_outline,
+          ApiConnectivity.connecting ||
+          ApiConnectivity.reconnecting => Icons.sync_rounded,
+          ApiConnectivity.disconnected ||
+          ApiConnectivity.error => Icons.cloud_off_outlined,
+        },
       ),
     );
   }

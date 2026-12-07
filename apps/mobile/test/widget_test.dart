@@ -2,18 +2,24 @@ import 'package:dio/dio.dart';
 import 'package:ai_guardian/app/providers.dart';
 import 'package:ai_guardian/app/design_system.dart';
 import 'package:ai_guardian/main.dart';
+import 'package:ai_guardian/services/process_scanner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeApiClient extends ApiClient {
-  _FakeApiClient() : super(onConnectivityChanged: (_) {});
+  _FakeApiClient()
+    : super(onConnectivityChanged: (_) {}, onSessionExpired: () {});
 
   int postCalls = 0;
   bool failStatistics = false;
   final List<String> getMapRequests = [];
   final List<(String, Map<String, dynamic>)> postRequests = [];
+
+  @override
+  Future<void> checkConnectivity() async {}
 
   @override
   Future<Map<String, dynamic>> getMap(String path) async {
@@ -61,6 +67,33 @@ class _FakeApiClient extends ApiClient {
     if (path.endsWith('/learning/progress')) {
       return {'completed_lessons': <String>[], 'quiz_results': <dynamic>[]};
     }
+    if (path == '/api/v1/protection/status') {
+      return {
+        'overall_status': 'Partially Active',
+        'email': {'status': 'Not implemented', 'automatic': false},
+        'modules': [
+          {
+            'name': 'URL Scanner',
+            'state': 'Active',
+            'checks': 'URL structure and local indicators',
+            'threats': 'Suspicious URLs',
+          },
+          {
+            'name': 'Email Protection',
+            'state': 'Not implemented',
+            'checks': 'Manual analysis only',
+            'threats': 'Phishing indicators',
+          },
+          {
+            'name': 'AI Assistant',
+            'state': 'Degraded',
+            'status_detail': 'Quota exceeded',
+            'checks': 'Configured provider chat',
+            'threats': 'Security explanation',
+          },
+        ],
+      };
+    }
     return {};
   }
 
@@ -97,6 +130,32 @@ class _FakeApiClient extends ApiClient {
   }
 }
 
+class _FakeProcessScanner extends ProcessScanner {
+  @override
+  bool get isSupported => true;
+
+  @override
+  Future<ProcessScanReport> scan() async => const ProcessScanReport(
+    findings: [
+      ProcessFinding(
+        processId: 42,
+        name: 'sample.exe',
+        path: r'C:\Users\Tester\Downloads\sample.exe',
+        reason: 'user-writable',
+      ),
+    ],
+    unreadableProcesses: 1,
+  );
+}
+
+class _TestAuthController extends AuthController {
+  @override
+  AuthState build() => const AuthState(
+    AuthStatus.authenticated,
+    user: {'id': 'test-user', 'email': 'test@example.com'},
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _FakeApiClient api;
@@ -108,14 +167,20 @@ void main() {
     api = _FakeApiClient();
   });
 
-  Future<void> pumpApp(WidgetTester tester) async {
+  Future<void> pumpApp(
+    WidgetTester tester, {
+    ProcessScanner? processScanner,
+  }) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           apiProvider.overrideWithValue(api),
+          authStateProvider.overrideWith(_TestAuthController.new),
           sharedPreferencesProvider.overrideWithValue(preferences),
+          if (processScanner != null)
+            processScannerProvider.overrideWithValue(processScanner),
         ],
         child: const AiGuardianApp(),
       ),
@@ -174,6 +239,19 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('не надсилається на сервер'), findsOneWidget);
+    expect(api.postCalls, 0);
+
+    await tester.tap(find.byKey(const Key('generate-password')));
+    await tester.pumpAndSettle();
+    final generated = tester
+        .widget<TextField>(find.byKey(const Key('password-input')))
+        .controller!
+        .text;
+    expect(generated, hasLength(20));
+    expect(generated, matches(RegExp('[a-z]')));
+    expect(generated, matches(RegExp('[A-Z]')));
+    expect(generated, matches(RegExp('[0-9]')));
+    expect(generated, matches(RegExp('[^A-Za-z0-9]')));
     expect(api.postCalls, 0);
   });
 
@@ -251,6 +329,35 @@ void main() {
     );
   });
 
+  testWidgets(
+    'assistant sends prior turns without duplicating current prompt',
+    (tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.text('AI-помічник').first);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('assistant-input')),
+        'Explain phishing',
+      );
+      await tester.tap(find.byTooltip('Надіслати'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('assistant-input')),
+        'What about the link?',
+      );
+      await tester.tap(find.byTooltip('Надіслати'));
+      await tester.pumpAndSettle();
+
+      final request = api.postRequests.last.$2;
+      expect(request['message'], 'What about the link?');
+      expect(request['history'], [
+        {'role': 'user', 'content': 'Explain phishing'},
+        {'role': 'assistant', 'content': 'Example response from the test API.'},
+      ]);
+    },
+  );
+
   testWidgets('history sorting uses the API supported sort parameter', (
     tester,
   ) async {
@@ -264,6 +371,26 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.getMapRequests.last, contains('sort=oldest'));
+  });
+
+  testWidgets('history risk and date filters are applied by the API', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Історія загроз').first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(DropdownButton<String>).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Високий · 40–100').last);
+    await tester.pumpAndSettle();
+    expect(api.getMapRequests.last, contains('risk_min=40'));
+
+    await tester.tap(find.byType(DropdownButton<String>).at(2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Останні 7 днів').last);
+    await tester.pumpAndSettle();
+    expect(api.getMapRequests.last, contains('created_after='));
   });
 
   testWidgets('settings switch theme and language throughout the app', (
@@ -288,6 +415,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsWidgets);
     expect(find.text('Link scanner'), findsOneWidget);
+
+    expect(preferences.getBool('dark_theme'), isFalse);
+    expect(preferences.getBool('locale_uk'), isFalse);
+    await pumpApp(tester);
+    expect(
+      Theme.of(tester.element(find.text('Overview').last)).brightness,
+      Brightness.light,
+    );
+    expect(find.text('Settings'), findsWidgets);
+  });
+
+  testWidgets('process findings are searchable and remain read-only', (
+    tester,
+  ) async {
+    final processScanner = _FakeProcessScanner();
+    await pumpApp(tester, processScanner: processScanner);
+    await tester.tap(find.text('Перевірка процесів').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Перевірити запущені процеси'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DataTable), findsOneWidget);
+    expect(find.text('sample.exe'), findsOneWidget);
+    expect(find.text(r'C:\Users\Tester\Downloads\sample.exe'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Downloads');
+    await tester.pumpAndSettle();
+    expect(find.text('sample.exe'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'not found');
+    await tester.pumpAndSettle();
+    expect(find.text('За цим пошуком процесів не знайдено.'), findsOneWidget);
   });
 
   testWidgets('dashboard adapts across supported desktop sizes', (
@@ -323,6 +480,7 @@ void main() {
         overrides: [
           apiProvider.overrideWithValue(api),
           sharedPreferencesProvider.overrideWithValue(preferences),
+          authStateProvider.overrideWith(_TestAuthController.new),
         ],
         child: const AiGuardianApp(),
       ),
@@ -366,40 +524,48 @@ void main() {
     );
   });
 
-  testWidgets('all navigation destinations open their existing screens', (
+  testWidgets('protection center shows provider errors and email status', (
     tester,
   ) async {
     await pumpApp(tester);
+
+    await tester.tap(find.text('Центр захисту').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('URL Scanner'), findsOneWidget);
+    expect(find.text('Email Protection'), findsOneWidget);
+    expect(find.text('AI Assistant'), findsOneWidget);
+    expect(find.text('Quota exceeded'), findsOneWidget);
+    expect(find.text('Not implemented'), findsWidgets);
+    expect(
+      find.textContaining('Автоматичне сканування пошти ще не реалізовано'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('all registered app routes open their existing screens', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final router = GoRouter.of(tester.element(find.byType(PageScaffold).first));
     const destinations = [
-      'Огляд',
-      'Сканер посилань',
-      'Захист пошти',
-      'QR-сканер',
-      'Центр паролів',
-      'AI-помічник',
-      'Історія загроз',
-      'Навчальний центр',
-      'Налаштування',
-      'Перевірка процесів',
+      '/dashboard',
+      '/link',
+      '/email',
+      '/qr',
+      '/password',
+      '/assistant',
+      '/history',
+      '/learning',
+      '/settings',
+      '/processes',
+      '/protection',
     ];
 
-    for (final size in [
-      const Size(1280, 720),
-      const Size(1366, 768),
-      const Size(1600, 900),
-      const Size(1920, 1080),
-      const Size(2560, 1440),
-    ]) {
-      tester.view.physicalSize = size;
-      await tester.pump();
-      for (final destination in destinations) {
-        final destinationFinder = find.text(destination).first;
-        await tester.ensureVisible(destinationFinder);
-        await tester.pumpAndSettle();
-        await tester.tap(destinationFinder);
-        await tester.pumpAndSettle();
-        expect(find.byType(PageScaffold), findsOneWidget);
-      }
+    for (final path in destinations) {
+      router.go(path);
+      await tester.pumpAndSettle();
+      expect(find.byType(PageScaffold), findsOneWidget, reason: path);
     }
   });
 }

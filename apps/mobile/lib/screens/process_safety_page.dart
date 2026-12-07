@@ -15,10 +15,17 @@ class ProcessSafetyPage extends ConsumerStatefulWidget {
 }
 
 class _ProcessSafetyPageState extends ConsumerState<ProcessSafetyPage> {
-  final ProcessScanner _scanner = ProcessScanner();
+  final TextEditingController _searchController = TextEditingController();
   ProcessScanReport? _report;
   String? _error;
   bool _scanning = false;
+  bool _sortByPid = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   Future<void> _scan() async {
     setState(() {
@@ -27,7 +34,7 @@ class _ProcessSafetyPageState extends ConsumerState<ProcessSafetyPage> {
       _report = null;
     });
     try {
-      final result = await _scanner.scan();
+      final result = await ref.read(processScannerProvider).scan();
       if (mounted) setState(() => _report = result);
     } on PlatformException {
       if (mounted) {
@@ -51,6 +58,7 @@ class _ProcessSafetyPageState extends ConsumerState<ProcessSafetyPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings(ref.watch(localeProvider));
+    final scanner = ref.watch(processScannerProvider);
 
     return PageScaffold(
       title: strings.processSafety,
@@ -88,7 +96,7 @@ class _ProcessSafetyPageState extends ConsumerState<ProcessSafetyPage> {
                   ],
                 ),
               ),
-              if (!ProcessScanner.isSupported) ...[
+              if (!scanner.isSupported) ...[
                 const SizedBox(height: GuardianSpace.lg),
                 SurfaceCard(
                   child: ListTile(
@@ -192,44 +200,7 @@ class _ProcessSafetyPageState extends ConsumerState<ProcessSafetyPage> {
                       ),
                     ),
                     const SizedBox(height: GuardianSpace.md),
-                    for (final finding in report.findings)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: GuardianSpace.sm,
-                        ),
-                        child: SurfaceCard(
-                          padding: const EdgeInsets.all(GuardianSpace.lg),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.running_with_errors_outlined,
-                                color: GuardianColors.warning,
-                              ),
-                              const SizedBox(width: GuardianSpace.md),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      finding.name,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    const SizedBox(height: GuardianSpace.xs),
-                                    SelectableText(
-                                      'PID ${finding.processId} · ${strings.processFindingReason}',
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                    _buildFindingTable(context, strings, report.findings),
                   ],
                 ],
               ],
@@ -239,6 +210,169 @@ class _ProcessSafetyPageState extends ConsumerState<ProcessSafetyPage> {
       ),
     );
   }
+
+  Widget _buildFindingTable(
+    BuildContext context,
+    AppStrings strings,
+    List<ProcessFinding> allFindings,
+  ) {
+    final query = _searchController.text.trim().toLowerCase();
+    final findings =
+        allFindings
+            .where(
+              (finding) =>
+                  finding.name.toLowerCase().contains(query) ||
+                  finding.processId.toString().contains(query) ||
+                  finding.path.toLowerCase().contains(query),
+            )
+            .toList()
+          ..sort(
+            (left, right) => _sortByPid
+                ? left.processId.compareTo(right.processId)
+                : left.name.toLowerCase().compareTo(right.name.toLowerCase()),
+          );
+    return SurfaceCard(
+      padding: const EdgeInsets.all(GuardianSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _searchController,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search_rounded),
+              hintText: strings.searchProcesses,
+              suffixIcon: _searchController.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: strings.cancel,
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() {});
+                      },
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+            ),
+          ),
+          const SizedBox(height: GuardianSpace.md),
+          SectionHeading(
+            strings.processResults,
+            trailing: IconButton(
+              tooltip: _sortByPid
+                  ? strings.sortProcessesByName
+                  : strings.sortProcessesById,
+              onPressed: () => setState(() => _sortByPid = !_sortByPid),
+              icon: const Icon(Icons.sort_by_alpha_rounded),
+            ),
+          ),
+          if (findings.isEmpty)
+            EmptyState(
+              icon: Icons.search_off_rounded,
+              title: strings.noProcessesMatching,
+              message: strings.processReviewAdvice,
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 680) {
+                  return Column(
+                    children: [
+                      for (final finding in findings)
+                        Padding(
+                          padding: const EdgeInsets.only(top: GuardianSpace.sm),
+                          child: _ProcessFindingCard(
+                            finding: finding,
+                            strings: strings,
+                          ),
+                        ),
+                    ],
+                  );
+                }
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    columns: [
+                      DataColumn(label: Text(strings.processName)),
+                      DataColumn(label: Text(strings.processId), numeric: true),
+                      DataColumn(label: Text(strings.processPath)),
+                      DataColumn(label: Text(strings.processSignal)),
+                    ],
+                    rows: [
+                      for (final finding in findings)
+                        DataRow(
+                          cells: [
+                            DataCell(SelectableText(finding.name)),
+                            DataCell(SelectableText('${finding.processId}')),
+                            DataCell(
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 420,
+                                ),
+                                child: SelectableText(finding.path),
+                              ),
+                            ),
+                            DataCell(
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 360,
+                                ),
+                                child: Text(strings.processFindingReason),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProcessFindingCard extends StatelessWidget {
+  const _ProcessFindingCard({required this.finding, required this.strings});
+
+  final ProcessFinding finding;
+  final AppStrings strings;
+
+  @override
+  Widget build(BuildContext context) => SurfaceCard(
+    padding: const EdgeInsets.all(GuardianSpace.md),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(
+          Icons.running_with_errors_outlined,
+          color: GuardianColors.warning,
+        ),
+        const SizedBox(width: GuardianSpace.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                finding.name,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: GuardianSpace.xs),
+              SelectableText('${strings.processId} ${finding.processId}'),
+              if (finding.path.isNotEmpty) ...[
+                const SizedBox(height: GuardianSpace.xs),
+                SelectableText(finding.path),
+              ],
+              const SizedBox(height: GuardianSpace.xs),
+              Text(strings.processFindingReason),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _ProcessError extends StatelessWidget {

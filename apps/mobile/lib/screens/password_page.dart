@@ -1,9 +1,36 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/design_system.dart';
 import '../app/providers.dart';
 import '../app/strings.dart';
+
+String generateSecurePassword() {
+  const lowercase = 'abcdefghijkmnopqrstuvwxyz';
+  const uppercase = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const digits = '23456789';
+  const symbols = '!@#\$%^&*()-_=+[]{}';
+  const allCharacters = '$lowercase$uppercase$digits$symbols';
+  final random = Random.secure();
+  final characters = <String>[
+    lowercase[random.nextInt(lowercase.length)],
+    uppercase[random.nextInt(uppercase.length)],
+    digits[random.nextInt(digits.length)],
+    symbols[random.nextInt(symbols.length)],
+  ];
+  while (characters.length < 20) {
+    characters.add(allCharacters[random.nextInt(allCharacters.length)]);
+  }
+  for (var index = characters.length - 1; index > 0; index--) {
+    final otherIndex = random.nextInt(index + 1);
+    final character = characters[index];
+    characters[index] = characters[otherIndex];
+    characters[otherIndex] = character;
+  }
+  return characters.join();
+}
 
 class PasswordPage extends ConsumerStatefulWidget {
   const PasswordPage({super.key});
@@ -68,6 +95,16 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
       _feedback = _score! >= 75
           ? strings.passwordStrongTip
           : strings.passwordWeakTip;
+    });
+  }
+
+  void _generate() {
+    setState(() {
+      _controller.text = generateSecurePassword();
+      _score = null;
+      _groupCount = null;
+      _feedback = null;
+      _obscure = false;
     });
   }
 
@@ -150,6 +187,13 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
                       onPressed: _analyze,
                       icon: const Icon(Icons.fact_check_outlined),
                       label: Text(strings.analyzeLocally),
+                    ),
+                    const SizedBox(height: GuardianSpace.sm),
+                    OutlinedButton.icon(
+                      key: const Key('generate-password'),
+                      onPressed: _generate,
+                      icon: const Icon(Icons.auto_awesome_outlined),
+                      label: Text(strings.generatePassword),
                     ),
                     if (_feedback != null && score == null) ...[
                       const SizedBox(height: GuardianSpace.md),

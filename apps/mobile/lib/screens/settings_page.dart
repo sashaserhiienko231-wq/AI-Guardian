@@ -22,6 +22,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     setState(() {
       _checkingApi = true;
       _apiError = null;
+      _apiVersion = null;
     });
     try {
       final result = await ref.read(apiProvider).getMap('/api/v1/health');
@@ -49,12 +50,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final statusColor = switch (apiStatus) {
       ApiConnectivity.unknown => GuardianColors.warning,
       ApiConnectivity.connected => GuardianColors.success,
-      ApiConnectivity.unavailable => GuardianColors.danger,
+      ApiConnectivity.connecting ||
+      ApiConnectivity.reconnecting => GuardianColors.warning,
+      ApiConnectivity.disconnected ||
+      ApiConnectivity.error => GuardianColors.danger,
     };
     final statusLabel = switch (apiStatus) {
       ApiConnectivity.unknown => strings.apiNotChecked,
       ApiConnectivity.connected => strings.apiConnected,
-      ApiConnectivity.unavailable => strings.apiUnavailable,
+      ApiConnectivity.connecting => strings.apiConnecting,
+      ApiConnectivity.reconnecting => strings.apiReconnecting,
+      ApiConnectivity.disconnected => strings.apiDisconnected,
+      ApiConnectivity.error => strings.apiConnectionError,
     };
 
     return PageScaffold(
@@ -117,14 +124,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 padding: const EdgeInsets.all(GuardianSpace.lg),
                 child: Row(
                   children: [
-                    Icon(
-                      apiStatus == ApiConnectivity.connected
-                          ? Icons.cloud_done_outlined
-                          : apiStatus == ApiConnectivity.unavailable
-                          ? Icons.cloud_off_outlined
-                          : Icons.cloud_outlined,
-                      color: statusColor,
-                    ),
+                    Icon(switch (apiStatus) {
+                      ApiConnectivity.connected => Icons.cloud_done_outlined,
+                      ApiConnectivity.disconnected ||
+                      ApiConnectivity.error => Icons.cloud_off_outlined,
+                      ApiConnectivity.unknown ||
+                      ApiConnectivity.connecting ||
+                      ApiConnectivity.reconnecting => Icons.cloud_outlined,
+                    }, color: statusColor),
                     const SizedBox(width: GuardianSpace.md),
                     Expanded(
                       child: Column(

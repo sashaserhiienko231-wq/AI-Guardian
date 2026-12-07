@@ -1,21 +1,25 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class ProcessFinding {
   const ProcessFinding({
     required this.processId,
     required this.name,
+    required this.path,
     required this.reason,
   });
 
   final int processId;
   final String name;
+  final String path;
   final String reason;
 
   factory ProcessFinding.fromMap(Map<Object?, Object?> value) {
     return ProcessFinding(
       processId: value['pid'] as int,
       name: value['name'] as String,
+      path: value['path'] as String? ?? '',
       reason: value['reason'] as String,
     );
   }
@@ -24,8 +28,7 @@ class ProcessFinding {
 class ProcessScanner {
   static const _channel = MethodChannel('ai_guardian/process_scanner');
 
-  static bool get isSupported =>
-      defaultTargetPlatform == TargetPlatform.windows;
+  bool get isSupported => defaultTargetPlatform == TargetPlatform.windows;
 
   Future<ProcessScanReport> scan() async {
     if (!isSupported) {
@@ -64,3 +67,7 @@ class ProcessScanReport {
   final List<ProcessFinding> findings;
   final int unreadableProcesses;
 }
+
+final processScannerProvider = Provider<ProcessScanner>(
+  (ref) => ProcessScanner(),
+);

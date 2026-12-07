@@ -156,7 +156,7 @@ class _LearningPageState extends ConsumerState<LearningPage> {
                 SectionHeading(strings.lessonIntro),
                 const SizedBox(height: GuardianSpace.sm),
                 SelectableText(body),
-                if (_progressError != null) ...[
+                if (_progressError != null && _error == null) ...[
                   const SizedBox(height: GuardianSpace.lg),
                   Text(
                     _progressError!,
@@ -226,7 +226,7 @@ class _LearningPageState extends ConsumerState<LearningPage> {
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search_rounded),
-                    hintText: strings.searchHistory,
+                    hintText: strings.searchLessons,
                   ),
                 );
                 final levelFilter = DropdownButtonFormField<String>(
@@ -273,7 +273,7 @@ class _LearningPageState extends ConsumerState<LearningPage> {
             const SizedBox(height: GuardianSpace.lg),
             _LearningError(message: _error!, onRetry: _load, strings: strings),
           ],
-          if (_progressError != null) ...[
+          if (_progressError != null && _error == null) ...[
             const SizedBox(height: GuardianSpace.md),
             Text(
               _progressError!,
