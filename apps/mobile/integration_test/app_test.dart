@@ -173,9 +173,10 @@ void main() {
   testWidgets('Windows lists its running processes', (tester) async {
     final report = await const ProcessScanner().scan();
     expect(report.checked, greaterThan(10));
-    for (final finding in report.findings) {
-      expect(finding.path, endsWith(finding.name));
-      expect(finding.reasons, isNotEmpty);
+    for (final process in report.processes) {
+      expect(process.path, endsWith(process.name));
+      expect(process.processId, isPositive);
+      expect(process.isSuspicious, process.reasons.isNotEmpty);
     }
     // Only the call itself is checked: the clipboard belongs to the person.
     await QrImage.fromClipboard();

@@ -1,18 +1,21 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Why a process was listed. The names match the codes of the Windows runner.
+import 'scan_report.dart';
+
+/// Why a process stands out. The names match the codes of the Windows runner.
 enum ProcessReason { writableLocation, systemNameElsewhere, doubleExtension }
 
-class ProcessFinding {
-  const ProcessFinding({
+/// A program that was running at the moment of the check.
+class RunningProcess {
+  const RunningProcess({
     required this.processId,
     required this.name,
     required this.path,
     required this.reasons,
   });
 
-  factory ProcessFinding.fromMap(Map<Object?, Object?> value) => ProcessFinding(
+  factory RunningProcess.fromMap(Map<Object?, Object?> value) => RunningProcess(
     processId: value['pid']! as int,
     name: value['name']! as String,
     path: value['path']! as String,
@@ -25,19 +28,45 @@ class ProcessFinding {
   final int processId;
   final String name;
   final String path;
+
+  /// Empty for most programs.
   final List<ProcessReason> reasons;
+
+  bool get isSuspicious => reasons.isNotEmpty;
+
+  String get folder {
+    final end = path.lastIndexOf(r'\');
+    return end < 0 ? path : path.substring(0, end);
+  }
+
+  /// A borrowed name is a sign of its own. The place alone is not: installers
+  /// run from there too. Without a sign the answer is "unknown", never "safe".
+  RiskLevel get level =>
+      reasons.contains(ProcessReason.systemNameElsewhere) ||
+          reasons.contains(ProcessReason.doubleExtension)
+      ? RiskLevel.high
+      : isSuspicious
+      ? RiskLevel.elevated
+      : RiskLevel.unknown;
 }
 
 class ProcessScanReport {
   const ProcessScanReport({
-    required this.findings,
-    required this.checked,
+    required this.processes,
     required this.unreadable,
+    required this.finishedAt,
   });
 
-  final List<ProcessFinding> findings;
-  final int checked;
+  /// Everything that Windows allowed to look at.
+  final List<RunningProcess> processes;
+
+  /// Programs of the system that Windows hides from other programs.
   final int unreadable;
+  final DateTime finishedAt;
+
+  int get checked => processes.length;
+  Iterable<RunningProcess> get suspicious =>
+      processes.where((process) => process.isSuspicious);
 }
 
 class ProcessScanner {
@@ -59,12 +88,12 @@ class ProcessScanner {
       );
     }
     return ProcessScanReport(
-      findings: [
-        for (final item in value['findings']! as List<Object?>)
-          ProcessFinding.fromMap(item! as Map<Object?, Object?>),
+      processes: [
+        for (final item in value['processes']! as List<Object?>)
+          RunningProcess.fromMap(item! as Map<Object?, Object?>),
       ],
-      checked: value['checked']! as int,
       unreadable: value['unreadable']! as int,
+      finishedAt: DateTime.now(),
     );
   }
 }

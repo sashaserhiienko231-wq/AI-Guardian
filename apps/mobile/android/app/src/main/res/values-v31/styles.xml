@@ -4,6 +4,7 @@
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@color/guardian_background</item>
         <item name="android:windowSplashScreenBackground">@color/guardian_background</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/guardian_mark</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
     </style>
 </resources>

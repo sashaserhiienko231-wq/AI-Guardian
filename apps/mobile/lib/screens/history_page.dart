@@ -5,15 +5,16 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../app/design_system.dart';
-import '../app/motion.dart';
 import '../app/providers.dart';
 import '../app/strings.dart';
 import '../services/device_history.dart';
 import '../services/scan_report.dart';
 import 'dashboard_page.dart' show SourceSwitch;
+import 'history_list.dart';
 import 'shared_widgets.dart';
 
 class HistoryPage extends ConsumerStatefulWidget {
@@ -26,12 +27,8 @@ class HistoryPage extends ConsumerStatefulWidget {
 class _HistoryPageState extends ConsumerState<HistoryPage> {
   final _search = TextEditingController();
   Timer? _searchDelay;
-  bool _showFilters = false;
 
-  String _kind = '';
-  String _level = '';
-  String _period = '';
-  String _sort = 'newest';
+  HistoryFilter _filter = const HistoryFilter();
   int _page = 1;
 
   // State of the server history; the device history is read directly.
@@ -45,10 +42,10 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
 
   HistoryQuery get _query => HistoryQuery(
     page: _page,
-    kind: ScanKind.values.asNameMap()[_kind],
-    level: RiskLevel.values.asNameMap()[_level],
-    period: _period.isEmpty ? null : _period,
-    sort: _sort,
+    kind: ScanKind.values.asNameMap()[_filter.kind],
+    level: RiskLevel.values.asNameMap()[_filter.level],
+    period: _filter.period.isEmpty ? null : _filter.period,
+    sort: _filter.sort,
     search: _search.text.trim(),
   );
 
@@ -101,9 +98,9 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     });
   }
 
-  void _change(VoidCallback update) {
+  void _change([HistoryFilter? filter]) {
     setState(() {
-      update();
+      _filter = filter ?? _filter;
       _page = 1;
     });
     _load();
@@ -113,20 +110,25 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     _searchDelay?.cancel();
     _searchDelay = Timer(
       Duration(milliseconds: _onServer ? 350 : 120),
-      () => _change(() {}),
+      _change,
     );
   }
 
   void _resetFilters() {
     _searchDelay?.cancel();
     _search.clear();
-    _change(() => _kind = _level = _period = '');
+    _change(HistoryFilter(sort: _filter.sort));
+  }
+
+  void _goTo(int page) {
+    setState(() => _page = page);
+    _load();
   }
 
   void _showError(Object error) => showNotice(
     context,
     friendlyApiError(error, ref.read(stringsProvider)),
-    icon: Icons.error_outline_rounded,
+    icon: AppIcons.circleAlert,
   );
 
   Future<void> _delete(HistoryEntry entry) async {
@@ -138,7 +140,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       content: Text(strings.deleteScanConfirm(onServer: onServer)),
       confirmLabel: strings.delete,
       cancelLabel: strings.cancel,
-      icon: Icons.delete_outline_rounded,
+      icon: AppIcons.trash2,
     );
     if (!confirmed || !mounted) return;
     if (!onServer) {
@@ -175,7 +177,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       content: Text(strings.clearHistoryConfirm(count, onServer: onServer)),
       confirmLabel: strings.clearHistory,
       cancelLabel: strings.cancel,
-      icon: Icons.delete_sweep_outlined,
+      icon: AppIcons.trash2,
     );
     if (!confirmed || !mounted) return;
     if (!onServer) {
@@ -187,7 +189,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     } on DioException catch (error) {
       if (mounted) _showError(error);
     }
-    if (mounted) _change(() {});
+    if (mounted) _change();
   }
 
   Future<void> _export() async {
@@ -218,21 +220,13 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       // The mark tells Excel that the text is UTF-8.
       await file.writeAsString('\uFEFF$csv', flush: true);
       if (mounted) {
-        showNotice(
-          context,
-          strings.exported(file.path),
-          icon: Icons.check_rounded,
-        );
+        showNotice(context, strings.exported(file.path), icon: AppIcons.check);
       }
     } on DioException catch (error) {
       if (mounted) _showError(error);
     } on FileSystemException {
       if (mounted) {
-        showNotice(
-          context,
-          strings.exportFailed,
-          icon: Icons.error_outline_rounded,
-        );
+        showNotice(context, strings.exportFailed, icon: AppIcons.circleAlert);
       }
     }
   }
@@ -245,7 +239,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final onServer = ref.watch(serverHistoryProvider) && configured;
     ref.listen(serverHistoryProvider, (_, _) {
       _serverPage = null;
-      _change(() {});
+      _change();
     });
 
     return ListenableBuilder(
@@ -260,48 +254,61 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         return PageScaffold(
           title: strings.threatHistory,
           subtitle: strings.historySubtitle,
+          scope: configured ? SourceSwitch(strings: strings) : null,
           actions: [
             if (total > 0) ...[
-              IconButton(
+              AppIconButton(
+                icon: AppIcons.download,
                 tooltip: strings.exportHistory,
                 onPressed: _export,
-                icon: const Icon(Icons.download_rounded),
               ),
-              IconButton(
+              AppIconButton(
+                icon: AppIcons.trash2,
                 tooltip: strings.clearHistory,
                 onPressed: _deleteAll,
-                icon: const Icon(Icons.delete_sweep_outlined),
               ),
             ],
           ],
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (configured) ...[
-                SourceSwitch(strings: strings),
-                const SizedBox(height: GuardianSpace.md),
+              // Nothing to choose from before the first check.
+              if (page == null || total > 0 || _query.isFiltered) ...[
+                HistoryFilters(
+                  search: _search,
+                  filter: _filter,
+                  strings: strings,
+                  onSearch: _onSearch,
+                  onChanged: _change,
+                ),
+                const SizedBox(height: GuardianSpace.lg),
               ],
-              _filters(strings),
-              const SizedBox(height: GuardianSpace.md),
               if (onServer && _serverError != null)
-                NoticePanel(
-                  icon: Icons.cloud_off_rounded,
-                  color: context.palette.danger,
+                NotificationCard(
+                  icon: AppIcons.cloudOff,
+                  tone: Tone.danger,
                   message: friendlyApiError(_serverError!, strings),
                   action: Wrap(
+                    spacing: GuardianSpace.sm,
+                    runSpacing: GuardianSpace.sm,
                     children: [
-                      TextButton(onPressed: _load, child: Text(strings.retry)),
-                      TextButton(
+                      SecondaryButton(
+                        icon: AppIcons.refreshCw,
+                        label: strings.retry,
+                        onPressed: _load,
+                      ),
+                      SecondaryButton(
+                        icon: AppIcons.monitorSmartphone,
+                        label: strings.showDeviceHistory,
                         onPressed: () => ref
                             .read(serverHistoryProvider.notifier)
                             .useServer(false),
-                        child: Text(strings.showDeviceHistory),
                       ),
                     ],
                   ),
                 )
               else if (page == null)
-                LoadingBlocks(label: strings.loading, count: 5)
+                LoadingState(label: strings.loading, count: 6, height: 48)
               else
                 _results(page, strings),
             ],
@@ -311,223 +318,48 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     );
   }
 
-  Widget _filters(AppStrings strings) {
-    Widget choice(
-      String label,
-      String value,
-      Map<String, String> options,
-      ValueChanged<String> onChanged,
-    ) => DropdownButtonFormField<String>(
-      key: ValueKey('$label-$value-${strings.uk}'),
-      initialValue: value,
-      isExpanded: true,
-      borderRadius: BorderRadius.circular(GuardianRadius.small),
-      dropdownColor: context.palette.surfaceHigh,
-      decoration: InputDecoration(labelText: label),
-      items: [
-        for (final MapEntry(:key, :value) in options.entries)
-          DropdownMenuItem(
-            value: key,
-            child: Text(value, overflow: TextOverflow.ellipsis),
-          ),
-      ],
-      onChanged: (value) => _change(() => onChanged(value!)),
-    );
-
-    final search = TextField(
-      controller: _search,
-      onChanged: _onSearch,
-      textInputAction: TextInputAction.search,
-      decoration: InputDecoration(
-        hintText: strings.searchHistory,
-        prefixIcon: const Icon(Icons.search_rounded),
-      ),
-    );
-    final choices = [
-      choice(strings.scanType, _kind, {
-        '': strings.allTypes,
-        for (final kind in ScanKind.values) kind.name: strings.kind(kind),
-      }, (value) => _kind = value),
-      choice(strings.severity, _level, {
-        '': strings.allLevels,
-        for (final level in RiskLevel.values.reversed)
-          level.name: strings.level(level),
-      }, (value) => _level = value),
-      choice(strings.dateRange, _period, {
-        '': strings.anyDate,
-        'day': strings.lastDay,
-        'week': strings.lastWeek,
-        'month': strings.lastMonth,
-      }, (value) => _period = value),
-      choice(strings.sortBy, _sort, {
-        'newest': strings.newestFirst,
-        'oldest': strings.oldestFirst,
-        'risk_high': strings.highestRiskFirst,
-        'risk_low': strings.lowestRiskFirst,
-      }, (value) => _sort = value),
-    ];
-    final active = [_kind, _level, _period].where((v) => v.isNotEmpty).length;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth >= 700) {
-          return Column(
-            children: [
-              search,
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  for (final (index, item) in choices.indexed) ...[
-                    if (index > 0) const SizedBox(width: 12),
-                    Expanded(child: item),
-                  ],
-                ],
-              ),
-            ],
-          );
-        }
-        return Column(
-          children: [
-            Row(
-              children: [
-                Expanded(child: search),
-                const SizedBox(width: GuardianSpace.sm),
-                Badge(
-                  isLabelVisible: active > 0,
-                  label: Text('$active'),
-                  backgroundColor: context.palette.primary,
-                  textColor: Colors.white,
-                  child: IconButton.outlined(
-                    tooltip: strings.severity,
-                    isSelected: _showFilters,
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(54, 54),
-                      side: BorderSide(color: context.palette.outline),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(
-                          GuardianRadius.small,
-                        ),
-                      ),
-                    ),
-                    onPressed: () =>
-                        setState(() => _showFilters = !_showFilters),
-                    icon: const Icon(Icons.tune_rounded),
-                  ),
-                ),
-              ],
-            ),
-            AnimatedSize(
-              duration: Motion.of(context, Motion.normal),
-              curve: Motion.curve,
-              alignment: Alignment.topCenter,
-              child: _showFilters
-                  ? Column(
-                      children: [
-                        for (final item in choices) ...[
-                          const SizedBox(height: 14),
-                          item,
-                        ],
-                      ],
-                    )
-                  : const SizedBox(width: double.infinity),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   Widget _results(HistoryPageData page, AppStrings strings) {
     if (page.items.isEmpty) {
       final filtered = _query.isFiltered;
-      return SurfaceCard(
+      return SecurityCard(
         child: EmptyState(
-          icon: filtered
-              ? Icons.filter_alt_off_outlined
-              : Icons.history_rounded,
+          icon: filtered ? AppIcons.funnelX : AppIcons.history,
           title: filtered ? strings.noHistoryMatching : strings.noHistory,
           message: filtered
               ? strings.noHistoryMatchingText
               : strings.noHistoryText,
           action: filtered
-              ? TextButton(
+              ? SecondaryButton(
+                  icon: AppIcons.rotateCcw,
+                  label: strings.resetFilters,
                   onPressed: _resetFilters,
-                  child: Text(strings.resetFilters),
                 )
-              : null,
+              : PrimaryButton(
+                  icon: AppIcons.scanSearch,
+                  label: strings.scanUrlAction,
+                  onPressed: () => context.go('/link'),
+                ),
         ),
       );
     }
-    final pages = (page.total / HistoryQuery.pageSize).ceil();
     return AnimatedOpacity(
       opacity: _loading ? 0.55 : 1,
       duration: Motion.of(context, Motion.fast),
-      child: SurfaceCard(
-        padding: const EdgeInsets.all(GuardianSpace.md),
-        child: Column(
-          children: [
-            for (final (index, entry) in page.items.indexed) ...[
-              if (index > 0) const Divider(),
-              Reveal(
-                key: ValueKey(entry.id),
-                order: index,
-                child: HistoryTile(
-                  entry: entry,
-                  strings: strings,
-                  onTap: () => showHistoryDetails(
-                    context,
-                    entry,
-                    strings,
-                    ref.read(securityEngineProvider),
-                  ),
-                  trailing: IconButton(
-                    key: Key('delete-${entry.id}'),
-                    tooltip: strings.deleteScan,
-                    onPressed: () => _delete(entry),
-                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                  ),
-                ),
-              ),
-            ],
-            if (pages > 1) ...[
-              const Divider(),
-              const SizedBox(height: GuardianSpace.sm),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    tooltip: strings.previousPage,
-                    onPressed: _page > 1 && !_loading
-                        ? () => _goTo(_page - 1)
-                        : null,
-                    icon: const Icon(Icons.chevron_left_rounded),
-                  ),
-                  const SizedBox(width: GuardianSpace.sm),
-                  Flexible(
-                    child: Text(
-                      strings.pageOf(_page, pages),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  const SizedBox(width: GuardianSpace.sm),
-                  IconButton(
-                    tooltip: strings.nextPage,
-                    onPressed: _page < pages && !_loading
-                        ? () => _goTo(_page + 1)
-                        : null,
-                    icon: const Icon(Icons.chevron_right_rounded),
-                  ),
-                ],
-              ),
-            ],
-          ],
+      child: HistoryResults(
+        page: page,
+        number: _page,
+        sort: _filter.sort,
+        strings: strings,
+        onSort: (sort) => _change(_filter.copyWith(sort: sort)),
+        onPage: _loading ? null : _goTo,
+        onOpen: (entry) => showHistoryDetails(
+          context,
+          entry,
+          strings,
+          ref.read(securityEngineProvider),
         ),
+        onDelete: _delete,
       ),
     );
-  }
-
-  void _goTo(int page) {
-    setState(() => _page = page);
-    _load();
   }
 }

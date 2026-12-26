@@ -106,6 +106,9 @@ class DeviceHistory extends ChangeNotifier {
   Future<void> _writing = Future.value();
 
   int get length => _entries.length;
+
+  /// Everything that is saved, the newest first.
+  List<HistoryEntry> get entries => List.unmodifiable(_entries);
   ScanStatistics get statistics => ScanStatistics.of(_entries);
   List<HistoryEntry> recent(int count, {ScanKind? kind, RiskLevel? level}) =>
       _entries

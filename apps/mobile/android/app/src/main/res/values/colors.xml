@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="guardian_background">#070B18</color>
+    <!-- The background of the dark theme and the blue of the mark, as in lib/design. -->
+    <color name="guardian_background">#0A0F1B</color>
+    <color name="guardian_mark">#2E6BEA</color>
 </resources>

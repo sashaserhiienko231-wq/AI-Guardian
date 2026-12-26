@@ -3,111 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../services/process_scanner.dart';
 import 'design_system.dart';
-import 'motion.dart';
+import 'destinations.dart';
+import 'mail.dart';
+import 'notifications.dart';
 import 'providers.dart';
 import 'strings.dart';
-
-enum _Group { protection, knowledge, system }
-
-class _Destination {
-  const _Destination(
-    this.path,
-    this.icon,
-    this.selectedIcon,
-    this.group,
-    this.label, {
-    this.shortLabel,
-  });
-
-  final String path;
-  final IconData icon;
-  final IconData selectedIcon;
-  final _Group group;
-  final String Function(AppStrings strings) label;
-
-  /// Used in the bottom bar of a phone; null for items behind "More".
-  final String Function(AppStrings strings)? shortLabel;
-}
-
-List<_Destination> get _destinations => [
-  _Destination(
-    '/dashboard',
-    Icons.shield_outlined,
-    Icons.shield_rounded,
-    _Group.protection,
-    (strings) => strings.overview,
-    shortLabel: (strings) => strings.overview,
-  ),
-  _Destination(
-    '/link',
-    Icons.link_rounded,
-    Icons.link_rounded,
-    _Group.protection,
-    (strings) => strings.linkScanner,
-    shortLabel: (strings) => strings.linkShort,
-  ),
-  _Destination(
-    '/qr',
-    Icons.qr_code_scanner_rounded,
-    Icons.qr_code_scanner_rounded,
-    _Group.protection,
-    (strings) => strings.qrScanner,
-    shortLabel: (strings) => strings.qrScanner,
-  ),
-  _Destination(
-    '/email',
-    Icons.mark_email_unread_outlined,
-    Icons.mark_email_unread_rounded,
-    _Group.protection,
-    (strings) => strings.emailProtection,
-  ),
-  _Destination(
-    '/password',
-    Icons.key_outlined,
-    Icons.key_rounded,
-    _Group.protection,
-    (strings) => strings.passwordCenter,
-  ),
-  if (ProcessScanner.isSupported)
-    _Destination(
-      '/processes',
-      Icons.memory_outlined,
-      Icons.memory_rounded,
-      _Group.protection,
-      (strings) => strings.processSafety,
-    ),
-  _Destination(
-    '/assistant',
-    Icons.forum_outlined,
-    Icons.forum_rounded,
-    _Group.knowledge,
-    (strings) => strings.assistant,
-  ),
-  _Destination(
-    '/learning',
-    Icons.school_outlined,
-    Icons.school_rounded,
-    _Group.knowledge,
-    (strings) => strings.learningCenter,
-  ),
-  _Destination(
-    '/history',
-    Icons.history_rounded,
-    Icons.history_rounded,
-    _Group.knowledge,
-    (strings) => strings.threatHistory,
-    shortLabel: (strings) => strings.historyShort,
-  ),
-  _Destination(
-    '/settings',
-    Icons.settings_outlined,
-    Icons.settings_rounded,
-    _Group.system,
-    (strings) => strings.settings,
-  ),
-];
+import 'top_bar.dart';
 
 /// Navigation around every screen: a bottom bar on a phone, a sidebar on a
 /// wide window.
@@ -133,7 +35,7 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final compact = MediaQuery.sizeOf(context).width < 820;
+    final phone = MediaQuery.sizeOf(context).width < GuardianBreak.phone;
     return PopScope(
       canPop: location == home,
       onPopInvokedWithResult: (didPop, _) {
@@ -143,7 +45,7 @@ class AppShell extends ConsumerWidget {
         onNotification: (notification) => _claimBack(context, notification),
         child: CallbackShortcuts(
           bindings: {
-            for (final (index, item) in _destinations.indexed)
+            for (final (index, item) in destinations.indexed)
               if (index < _digits.length)
                 SingleActivator(_digits[index], control: true): () =>
                     context.go(item.path),
@@ -151,19 +53,9 @@ class AppShell extends ConsumerWidget {
           child: Focus(
             autofocus: true,
             skipTraversal: true,
-            child: AppBackdrop(
-              child: compact
-                  ? _MobileFrame(location: location, child: child)
-                  : Scaffold(
-                      backgroundColor: Colors.transparent,
-                      body: Row(
-                        children: [
-                          _Sidebar(location: location),
-                          Expanded(child: SafeArea(left: false, child: child)),
-                        ],
-                      ),
-                    ),
-            ),
+            child: phone
+                ? _PhoneFrame(location: location, child: child)
+                : _WideFrame(location: location, child: child),
           ),
         ),
       ),
@@ -180,8 +72,40 @@ class AppShell extends ConsumerWidget {
   }
 }
 
-class _MobileFrame extends ConsumerWidget {
-  const _MobileFrame({required this.location, required this.child});
+class _WideFrame extends StatelessWidget {
+  const _WideFrame({required this.location, required this.child});
+
+  final String location;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final canCollapse = size.width >= GuardianBreak.sidebar;
+    return Scaffold(
+      body: Row(
+        children: [
+          _Sidebar(location: location, canExpand: canCollapse),
+          Expanded(
+            child: SafeArea(
+              left: false,
+              child: Column(
+                children: [
+                  // A phone on its side has no height to spare.
+                  if (size.height >= 480) TopBar(canCollapse: canCollapse),
+                  Expanded(child: child),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PhoneFrame extends ConsumerWidget {
+  const _PhoneFrame({required this.location, required this.child});
 
   final String location;
   final Widget child;
@@ -189,66 +113,64 @@ class _MobileFrame extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = ref.watch(stringsProvider);
+    final palette = context.palette;
     final primary = [
-      for (final item in _destinations)
+      for (final item in destinations)
         if (item.shortLabel != null) item,
     ];
     final selected = primary.indexWhere((item) => item.path == location);
+    final dangerous = ref.watch(mailProvider).status?.threats ?? 0;
     return Scaffold(
-      backgroundColor: Colors.transparent,
       appBar: AppBar(
-        toolbarHeight: 60,
+        toolbarHeight: 56,
         titleSpacing: 0,
         automaticallyImplyLeading: false,
         leading: selected < 0
-            ? IconButton(
+            ? AppIconButton(
+                icon: AppIcons.arrowLeft,
                 tooltip: strings.back,
                 onPressed: () => context.go(AppShell.home),
-                icon: const Icon(Icons.arrow_back_rounded),
               )
-            : const Center(child: BrandMark(size: 32)),
-        title: Text(
-          strings.appName,
-          style: context.text.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: GuardianSpace.md),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width * 0.5,
-              ),
-              child: const ServerStatusChip(),
-            ),
-          ),
+            : const Center(child: BrandMark(size: 28)),
+        title: Text(strings.appName),
+        actions: const [
+          ServerStatusChip(iconOnly: true),
+          NotificationButton(),
+          SizedBox(width: GuardianSpace.xs),
         ],
+        shape: Border(bottom: BorderSide(color: palette.outline)),
       ),
       body: SafeArea(top: false, bottom: false, child: child),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: context.palette.outline)),
+          border: Border(top: BorderSide(color: palette.outline)),
         ),
-        child: NavigationBar(
-          selectedIndex: selected < 0 ? primary.length : selected,
-          animationDuration: Motion.of(context, Motion.normal),
-          onDestinationSelected: (index) => index < primary.length
-              ? context.go(primary[index].path)
-              : _openMore(context, strings),
-          destinations: [
-            for (final item in primary)
+        child: MediaQuery.withClampedTextScaling(
+          // Large text grows as long as every label fits into one line.
+          maxScaleFactor: MediaQuery.widthOf(context) / 340,
+          child: NavigationBar(
+            selectedIndex: selected < 0 ? primary.length : selected,
+            animationDuration: Motion.of(context, Motion.normal),
+            onDestinationSelected: (index) => index < primary.length
+                ? context.go(primary[index].path)
+                : _openMore(context, strings),
+            destinations: [
+              for (final item in primary)
+                NavigationDestination(
+                  icon: Icon(item.icon),
+                  label: item.shortLabel!(strings),
+                ),
               NavigationDestination(
-                icon: Icon(item.icon),
-                selectedIcon: Icon(item.selectedIcon),
-                label: item.shortLabel!(strings),
+                icon: Badge(
+                  isLabelVisible: dangerous > 0,
+                  backgroundColor: palette.danger,
+                  smallSize: 8,
+                  child: const Icon(AppIcons.layoutGrid),
+                ),
+                label: strings.more,
               ),
-            NavigationDestination(
-              icon: const Icon(Icons.grid_view_outlined),
-              selectedIcon: const Icon(Icons.grid_view_rounded),
-              label: strings.more,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -261,18 +183,23 @@ class _MobileFrame extends ConsumerWidget {
       closeLabel: strings.close,
       builder: (context) => Column(
         children: [
-          for (final item in _destinations)
+          for (final item in destinations)
             if (item.shortLabel == null)
               ListTile(
-                contentPadding: EdgeInsets.zero,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: GuardianSpace.xs,
+                ),
                 leading: IconTile(
                   item.icon,
-                  color: item.path == location
-                      ? context.palette.cyan
-                      : context.palette.blue,
+                  tone: item.path == location ? Tone.accent : Tone.neutral,
+                  size: 38,
                 ),
                 title: Text(item.label(strings)),
-                trailing: const Icon(Icons.chevron_right_rounded),
+                trailing: Icon(
+                  AppIcons.chevronRight,
+                  size: 17,
+                  color: context.palette.faint,
+                ),
                 selected: item.path == location,
                 selectedColor: context.palette.text,
                 onTap: () => Navigator.of(context).pop(item.path),
@@ -285,356 +212,120 @@ class _MobileFrame extends ConsumerWidget {
 }
 
 class _Sidebar extends ConsumerWidget {
-  const _Sidebar({required this.location});
+  const _Sidebar({required this.location, required this.canExpand});
 
-  static const _expandedWidth = 256.0;
-  static const _collapsedWidth = 80.0;
+  static const _expandedWidth = 236.0;
+  static const _collapsedWidth = 64.0;
 
   final String location;
+  final bool canExpand;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = ref.watch(stringsProvider);
     final palette = context.palette;
-    final canExpand = MediaQuery.sizeOf(context).width >= 1100;
     final expanded = canExpand && ref.watch(sidebarExpandedProvider);
-
+    final dangerous = ref.watch(mailProvider).status?.threats ?? 0;
     return AnimatedContainer(
       duration: Motion.of(context, Motion.normal),
       curve: Motion.curve,
       width: expanded ? _expandedWidth : _collapsedWidth,
       decoration: BoxDecoration(
-        color: palette.surface.withValues(alpha: 0.82),
+        color: palette.canvas,
         border: Border(right: BorderSide(color: palette.outline)),
       ),
       child: Material(
         type: MaterialType.transparency,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            // Labels appear only when the moving panel has room for them.
-            final wide = constraints.maxWidth > 210;
-            // A phone on its side: the room belongs to the destinations.
-            final low = !wide && constraints.maxHeight < 560;
-            final toggle = canExpand
-                ? IconButton(
-                    tooltip: expanded
-                        ? strings.collapseSidebar
-                        : strings.expandSidebar,
-                    onPressed: ref
-                        .read(sidebarExpandedProvider.notifier)
-                        .toggle,
-                    icon: AnimatedRotation(
-                      turns: expanded ? 0 : 0.5,
-                      duration: Motion.of(context, Motion.normal),
-                      child: const Icon(
-                        Icons.keyboard_double_arrow_left_rounded,
-                        size: 20,
-                      ),
-                    ),
-                  )
-                : null;
-            return SafeArea(
-              right: false,
-              child: Column(
+        child: SafeArea(
+          right: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Texts appear only when the moving panel has room for them.
+              final wide = constraints.maxWidth > 200;
+              final low = constraints.maxHeight < 480;
+              return Column(
                 children: [
                   if (!low)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 20, 10, 12),
-                      child: Row(
-                        children: [
-                          const BrandMark(size: 40),
-                          if (wide) ...[
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                strings.appName,
-                                maxLines: 1,
-                                overflow: TextOverflow.clip,
-                                softWrap: false,
-                                style: context.text.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
+                    SizedBox(
+                      height: TopBar.height,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: wide ? GuardianSpace.lg : 0,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: wide
+                              ? MainAxisAlignment.start
+                              : MainAxisAlignment.center,
+                          children: [
+                            const BrandMark(size: 28),
+                            if (wide) ...[
+                              const SizedBox(width: 11),
+                              Expanded(
+                                child: Text(
+                                  strings.appName,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.clip,
+                                  style: context.text.titleMedium,
                                 ),
                               ),
-                            ),
-                            ?toggle,
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
-                  if (!wide) ?toggle,
                   Expanded(
                     child: ListView(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.fromLTRB(
+                        GuardianSpace.sm + 2,
+                        GuardianSpace.xs,
+                        GuardianSpace.sm + 2,
+                        GuardianSpace.md,
+                      ),
                       children: [
-                        for (final group in _Group.values) ...[
+                        for (final group in DestinationGroup.values) ...[
                           if (wide)
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 14, 8, 6),
+                              padding: const EdgeInsets.fromLTRB(13, 14, 8, 7),
                               child: Text(
-                                switch (group) {
-                                  _Group.protection => strings.protection,
-                                  _Group.knowledge => strings.knowledge,
-                                  _Group.system => strings.system,
-                                },
+                                group.title(strings).toUpperCase(),
                                 maxLines: 1,
                                 softWrap: false,
-                                style: context.text.labelMedium?.copyWith(
-                                  color: palette.muted,
+                                style: context.text.labelSmall?.copyWith(
+                                  fontSize: 11,
+                                  letterSpacing: 0.7,
                                 ),
                               ),
                             )
-                          else
-                            const SizedBox(height: 14),
-                          for (final item in _destinations)
+                          else if (group != DestinationGroup.protection)
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: low ? 3 : 9,
+                              ),
+                              child: const Divider(),
+                            ),
+                          for (final item in destinations)
                             if (item.group == group)
-                              _SidebarItem(
-                                item: item,
+                              NavigationItem(
+                                icon: item.icon,
+                                label: item.label(strings),
                                 selected: item.path == location,
                                 wide: wide,
-                                strings: strings,
+                                badge: item.path == '/email' ? dangerous : 0,
+                                badgeLabel: strings.dangerousMail(dangerous),
+                                onTap: () => context.go(item.path),
                               ),
                         ],
                       ],
                     ),
                   ),
-                  _SidebarFooter(wide: wide, low: low, strings: strings),
                 ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _SidebarItem extends StatelessWidget {
-  const _SidebarItem({
-    required this.item,
-    required this.selected,
-    required this.wide,
-    required this.strings,
-  });
-
-  final _Destination item;
-  final bool selected;
-  final bool wide;
-  final AppStrings strings;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final label = item.label(strings);
-    final radius = BorderRadius.circular(GuardianRadius.small);
-    final duration = Motion.of(context, Motion.fast);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 3),
-      child: Tooltip(
-        message: wide ? '' : label,
-        child: Semantics(
-          button: true,
-          selected: selected,
-          label: label,
-          excludeSemantics: true,
-          child: InkWell(
-            onTap: () => context.go(item.path),
-            borderRadius: radius,
-            child: AnimatedContainer(
-              duration: duration,
-              height: 46,
-              padding: const EdgeInsets.symmetric(horizontal: 17),
-              decoration: BoxDecoration(
-                color: palette.primary.withValues(alpha: selected ? 0.2 : 0),
-                borderRadius: radius,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    selected ? item.selectedIcon : item.icon,
-                    size: 21,
-                    color: selected ? palette.blue : palette.muted,
-                  ),
-                  if (wide) ...[
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: AnimatedDefaultTextStyle(
-                        duration: duration,
-                        style: context.text.labelLarge!.copyWith(
-                          color: selected ? palette.text : palette.muted,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
     );
   }
-}
-
-class _SidebarFooter extends ConsumerWidget {
-  const _SidebarFooter({
-    required this.wide,
-    required this.low,
-    required this.strings,
-  });
-
-  final bool wide;
-  final bool low;
-  final AppStrings strings;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final dark = ref.watch(darkThemeProvider);
-    final language = Tooltip(
-      message: strings.language,
-      child: TextButton(
-        onPressed: ref.read(localeProvider.notifier).toggle,
-        style: TextButton.styleFrom(
-          minimumSize: const Size(44, 44),
-          padding: EdgeInsets.zero,
-        ),
-        child: Text(strings.uk ? 'УКР' : 'ENG'),
-      ),
-    );
-    final theme = IconButton(
-      tooltip: strings.darkTheme,
-      isSelected: dark,
-      onPressed: ref.read(darkThemeProvider.notifier).toggle,
-      icon: const Icon(Icons.light_mode_outlined),
-      selectedIcon: const Icon(Icons.dark_mode_outlined),
-    );
-    final menu = PopupMenuButton<VoidCallback>(
-      tooltip: strings.applicationMenu,
-      onSelected: (action) => action(),
-      icon: const Icon(Icons.more_horiz_rounded),
-      itemBuilder: (_) => [
-        PopupMenuItem(
-          value: () => context.go('/settings'),
-          child: Text(strings.settings),
-        ),
-        PopupMenuItem(
-          value: () => showAboutGuardian(context, strings),
-          child: Text(strings.aboutApplication),
-        ),
-      ],
-    );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: context.palette.outline)),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(low ? 4 : 12),
-        child: wide
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const ServerStatusChip(),
-                  const SizedBox(height: GuardianSpace.sm),
-                  Row(children: [language, theme, const Spacer(), menu]),
-                ],
-              )
-            : Column(
-                children: [
-                  const ServerStatusChip(iconOnly: true),
-                  // The settings hold the same choices.
-                  if (!low) ...[language, theme, menu],
-                ],
-              ),
-      ),
-    );
-  }
-}
-
-void showAboutGuardian(BuildContext context, AppStrings strings) =>
-    showAboutDialog(
-      context: context,
-      applicationName: strings.appName,
-      applicationVersion: '${strings.appVersion} $appVersion',
-      applicationIcon: const BrandMark(size: 44),
-      children: [Text(strings.aboutDescription)],
-    );
-
-/// Shows where checks run. Opens the settings.
-class ServerStatusChip extends ConsumerWidget {
-  const ServerStatusChip({super.key, this.iconOnly = false});
-
-  final bool iconOnly;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final strings = ref.watch(stringsProvider);
-    final palette = context.palette;
-    final (label, color, icon) = switch (ref.watch(apiConnectivityProvider)) {
-      ApiConnectivity.notConfigured => (
-        strings.onDeviceMode,
-        palette.cyan,
-        Icons.devices_rounded,
-      ),
-      ApiConnectivity.unknown => (
-        strings.serverChecking,
-        palette.info,
-        Icons.cloud_queue_rounded,
-      ),
-      ApiConnectivity.connected => (
-        strings.serverConnected,
-        palette.success,
-        Icons.cloud_done_outlined,
-      ),
-      ApiConnectivity.unauthorized => (
-        strings.serverUnauthorized,
-        palette.warning,
-        Icons.lock_outline_rounded,
-      ),
-      ApiConnectivity.unavailable => (
-        strings.serverUnavailable,
-        palette.danger,
-        Icons.cloud_off_rounded,
-      ),
-    };
-    return Tooltip(
-      message: iconOnly ? label : '',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: () => context.go('/settings'),
-        child: iconOnly
-            ? Padding(
-                padding: const EdgeInsets.all(12),
-                child: Icon(icon, size: 20, color: color, semanticLabel: label),
-              )
-            : StatusBadge(label: label, color: color, icon: icon),
-      ),
-    );
-  }
-}
-
-class BrandMark extends StatelessWidget {
-  const BrandMark({super.key, required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF2F6BFF), Color(0xFF17B6D6)],
-      ),
-      borderRadius: BorderRadius.circular(size * 0.3),
-    ),
-    child: Icon(Icons.shield_rounded, size: size * 0.6, color: Colors.white),
-  );
 }

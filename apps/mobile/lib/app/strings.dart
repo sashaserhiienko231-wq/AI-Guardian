@@ -57,6 +57,21 @@ class AppStrings {
   String get expandSidebar =>
       _text('Expand sidebar', 'Розгорнути бічну панель');
   String get applicationMenu => _text('Application menu', 'Меню застосунку');
+  String get profile => _text('Your profile', 'Ваш профіль');
+  String get gmailNotConnected =>
+      _text('Gmail is not connected', 'Gmail не підключено');
+  String get notifications => _text('Notifications', 'Сповіщення');
+  String unseenNotifications(int count) =>
+      _text('Notifications, new: $count', 'Сповіщення, нових: $count');
+  String get noNotifications =>
+      _text('Nothing needs your attention', 'Нічого не потребує уваги');
+  String get noNotificationsText => _text(
+    'Dangerous messages and problems with the protection sources will appear here.',
+    'Тут з’являться небезпечні листи та проблеми з джерелами захисту.',
+  );
+  String get lightTheme => _text('Light theme', 'Світла тема');
+  String updatedAt(DateTime value) =>
+      _text('Updated at ${clock(value)}', 'Оновлено о ${clock(value)}');
   String get aboutApplication => _text('About AI Guardian', 'Про AI Guardian');
   String get aboutDescription => _text(
     'AI Guardian checks links, QR codes and messages for signs of fraud. The checks run on this device; a server is optional.',
@@ -70,6 +85,7 @@ class AppStrings {
   String get copied => _text('Copied', 'Скопійовано');
   String get retry => _text('Try again', 'Спробувати ще');
   String get refresh => _text('Refresh', 'Оновити');
+  String get clearSearch => _text('Clear the search', 'Очистити пошук');
   String get loading => _text('Loading…', 'Завантаження…');
   String get startupFailed => _text(
     'AI Guardian could not read its data. Reinstall the application.',
@@ -104,10 +120,17 @@ class AppStrings {
 
   // --- Dashboard ------------------------------------------------------------------
 
-  String get dashboardSubtitle => _text(
-    'Your checks and what they found.',
-    'Ваші перевірки та їхні результати.',
+  String greeting(DateTime now) => switch (now.hour) {
+    >= 5 && < 12 => _text('Good morning', 'Доброго ранку'),
+    >= 12 && < 18 => _text('Good afternoon', 'Добрий день'),
+    >= 18 && < 23 => _text('Good evening', 'Добрий вечір'),
+    _ => _text('Good night', 'Доброї ночі'),
+  };
+  String sourcesWorking(int working, int total) => _text(
+    '$working of $total protection sources work',
+    'Працює джерел захисту: $working із $total',
   );
+  String ofTotal(int total) => _text('of $total work', 'із $total працюють');
   String get statusEmpty =>
       _text('Start with your first check', 'Почніть із першої перевірки');
   String get statusEmptyText => _text(
@@ -135,9 +158,48 @@ class AppStrings {
     'Do not open these addresses and do not reply to these messages.',
     'Не відкривайте ці адреси й не відповідайте на ці повідомлення.',
   );
+  String get protectionState => _text('State of checks', 'Стан перевірок');
+  String get quickCheck => _text('Quick check', 'Швидка перевірка');
   String get scoreFormula => _text(
     'The share of checks without a high risk. It is not a guarantee that this device is safe.',
     'Частка перевірок без високого ризику. Це не гарантія безпеки пристрою.',
+  );
+  String get criticalThreats => _text('Critical threats', 'Критичні загрози');
+  String get analytics => _text('Analytics', 'Аналітика');
+  String days(int count) =>
+      _count(count, en: ('day', 'days'), uk: ('день', 'дні', 'днів'));
+  String get activityChart => _text('Checks', 'Активність перевірок');
+  String get threatsChart => _text('High risk over time', 'Знайдені загрози');
+  String get threatsChartText =>
+      _text('Running total of the period', 'Наростаючим підсумком за період');
+  String get thisPeriod => _text('This period', 'Цей період');
+  String get periodBefore => _text('The period before', 'Попередній період');
+  String comparedWithBefore(int now, int before) => switch (now - before) {
+    0 => _text('as many as before', 'стільки ж, як у попередньому періоді'),
+    final int more when more > 0 => _text(
+      '$more more than in the period before',
+      'на $more більше, ніж у попередньому періоді',
+    ),
+    final int less => _text(
+      '${-less} fewer than in the period before',
+      'на ${-less} менше, ніж у попередньому періоді',
+    ),
+  };
+  String get threatTypes => _text('Types of threats', 'Типи загроз');
+  String get threatTypesText => _text(
+    'By the main sign of every check with a risk',
+    'За головною ознакою кожної ризикованої перевірки',
+  );
+  String get otherTypes => _text('Other signs', 'Інші ознаки');
+  String get noThreatTypes => _text(
+    'No check of this period has found a risk.',
+    'Жодна перевірка за цей період не виявила ризику.',
+  );
+  String get analyticsEmpty =>
+      _text('Not enough checks yet', 'Перевірок ще замало');
+  String get analyticsEmptyText => _text(
+    'There were no checks in this period. The charts appear after the first one.',
+    'За цей період перевірок не було. Графіки з’являться після першої.',
   );
   String get linksChecked => _text('Links checked', 'Перевірено посилань');
   String get mailsChecked => _text('Messages checked', 'Перевірено листів');
@@ -151,12 +213,7 @@ class AppStrings {
   String get threatsDetected => _text('High risk', 'Високий ризик');
   String get couldNotTell => _text('Could not tell', 'Не вдалося визначити');
   String get riskProfile => _text('Results by risk', 'Результати за ризиком');
-  String get activityTitle => _text('Last 7 days', 'Останні 7 днів');
   String get activityOther => _text('Other checks', 'Інші перевірки');
-  String get activityEmpty => _text(
-    'There were no checks in the last 7 days.',
-    'За останні 7 днів перевірок не було.',
-  );
   String get recentActivity => _text('Recent checks', 'Останні перевірки');
   String get latestWarnings => _text('Latest warnings', 'Останні попередження');
   String get noWarnings => _text(
@@ -164,7 +221,6 @@ class AppStrings {
     'Жодна перевірка поки не виявила високого ризику.',
   );
   String get viewAll => _text('View all', 'Переглянути все');
-  String get quickActions => _text('Quick actions', 'Швидкі дії');
   String get servicesTitle => _text('Protection sources', 'Джерела захисту');
   String get dashboardServerError => _text(
     'Server statistics are unavailable',
@@ -174,6 +230,11 @@ class AppStrings {
     'Showing the checks made on this device.',
     'Показано перевірки, зроблені на цьому пристрої.',
   );
+  String get aQrCode => _text('QR code', 'QR-код');
+  String get aMessage => _text('Message', 'Лист');
+  String get aPassword => _text('Password', 'Пароль');
+  String get aProcess => _text('Processes', 'Процеси');
+  String get aLesson => _text('Lesson', 'Урок');
   String get reviewEmail => _text('Check a message', 'Перевірити лист');
   String get scanQrAction => _text('Check a QR code', 'Перевірити QR-код');
   String get checkPassword => _text('Check a password', 'Перевірити пароль');
@@ -441,6 +502,8 @@ class AppStrings {
 
   String get scanResult => _text('Result', 'Результат перевірки');
   String get riskScore => _text('Risk', 'Ризик');
+  String get checkRunning => _text('Checking…', 'Перевіряємо…');
+  String get checkedAt => _text('Checked', 'Коли перевірено');
   String riskLabel(String category) => switch (category.toUpperCase()) {
     'SAFE' => _text('Low risk', 'Низький ризик'),
     'LOW' => _text('Elevated risk', 'Підвищений ризик'),
@@ -558,8 +621,40 @@ class AppStrings {
     'The address is sent to your server. The history keeps only the site name.',
     'Адреса надсилається на ваш сервер. В історії зберігається лише назва сайту.',
   );
+  String get takePart =>
+      _text('Take part in the check', 'Беруть участь у перевірці');
   String get recentLinks => _text('Recent links', 'Останні посилання');
   String get howItWorks => _text('What is checked', 'Що перевіряється');
+  String get resultWaiting => _text(
+    'The level of risk, the signs that were found and advice will appear here.',
+    'Тут з’являться рівень ризику, знайдені ознаки й поради.',
+  );
+  List<String> get qrChecks => uk
+      ? const [
+          'Посилання: підробки, скорочені адреси й небезпечні завантаження',
+          'Приховані команди, що спрацьовують під час відкриття',
+          'Платежі криптовалютою, які не можна скасувати',
+          'Дії на пристрої: дзвінок, повідомлення, підключення до Wi\u2011Fi',
+        ]
+      : const [
+          'Links: imitations, shortened addresses and dangerous downloads',
+          'Hidden commands that start when they are opened',
+          'Cryptocurrency payments, which cannot be undone',
+          'Actions on the device: a call, a message, joining Wi\u2011Fi',
+        ];
+  List<String> get passwordFacts => uk
+      ? const [
+          'Довжина та різноманітність символів',
+          'Поширені паролі, слова, дати й послідовності',
+          'Схожість із назвою сервісу або з іншим вашим паролем',
+          'Відомі витоки, лише коли ви натиснете кнопку',
+        ]
+      : const [
+          'Length and variety of characters',
+          'Common passwords, words, dates and sequences',
+          'Similarity to the name of a service or to your other password',
+          'Known leaks, only when you press the button',
+        ];
   List<String> get linkChecks => uk
       ? const [
           'Підробки під банки, пошту й відомі сервіси',
@@ -678,8 +773,8 @@ class AppStrings {
   String get mailNeverChecked => _text('Not checked yet', 'Ще не перевірялася');
   String get mailLastCheck => _text('Last check', 'Остання перевірка');
   String get mailChecked => _text('Checked', 'Перевірено листів');
-  String get mailThreats => _text('Dangerous', 'Небезпечних');
-  String get mailSuspicious => _text('Doubtful', 'Сумнівних');
+  String get mailThreats => _text('Dangerous', 'Небезпечні');
+  String get mailSuspicious => _text('Doubtful', 'Сумнівні');
   String get checkMail => _text('Check now', 'Перевірити зараз');
   String get mailChecking => _text('Checking mail…', 'Перевіряємо пошту…');
   String get mailAuto => _text(
@@ -728,6 +823,9 @@ class AppStrings {
     'The sender, the subject and up to 4,000 characters of the text go to Gemini. Codes, card numbers, addresses of people and the ends of links are removed first.\n\nWith a free API key Google may use this text to improve its products. Ordinary messages are never sent. You can turn this off at any time; the explanations are then deleted.',
     'До Gemini потраплять відправник, тема та до 4000 символів тексту. Коди, номери карток, адреси людей і кінцівки посилань спочатку вилучаються.\n\nЗ безкоштовним ключем Google може використовувати цей текст для покращення своїх продуктів. Звичайні листи ніколи не надсилаються. Вимкнути це можна будь-коли, тоді пояснення видаляться.',
   );
+  String get mailSettings =>
+      _text('How the check works', 'Як працює перевірка');
+  String get mailClean => _text('Nothing suspicious', 'Нічого підозрілого');
   String get mailFindings => _text('Suspicious messages', 'Підозрілі листи');
   String get clearMailFindings => _text('Clear the list', 'Очистити список');
   String get clearMailFindingsText => _text(
@@ -834,7 +932,7 @@ class AppStrings {
     'Дізнайтеся, що містить QR-код, перш ніж діяти.',
   );
   String get cameraTab => _text('Camera', 'Камера');
-  String get imageTab => _text('Image or text', 'Зображення або текст');
+  String get imageTab => _text('Photo or text', 'Фото або текст');
   String get cameraHint =>
       _text('Point the camera at the code', 'Наведіть камеру на код');
   String get scanAnother => _text('Scan another code', 'Сканувати інший код');
@@ -869,6 +967,7 @@ class AppStrings {
     'Choose a photo or a screenshot with a QR code',
     'Виберіть фото або знімок екрана з QR-кодом',
   );
+  String get qrPreview => _text('The checked picture', 'Перевірене зображення');
   String get decodingImage =>
       _text('Looking for a code…', 'Шукаємо код на зображенні…');
   String get switchCamera => _text('Switch camera', 'Змінити камеру');
@@ -1087,6 +1186,8 @@ class AppStrings {
     ),
   ];
 
+  String get weakSpots => _text('Weak spots', 'Слабкі місця');
+  String get leaksTitle => _text('Leaks', 'Витоки паролів');
   String get checkLeaks => _text('Check for leaks', 'Перевірити на витоки');
   String get repeatCheck => _text('Check again', 'Перевірити ще раз');
   String get leakPrivacy => _text(
@@ -1150,6 +1251,9 @@ class AppStrings {
     'Випадковий пароль, створений на цьому пристрої.',
   );
   String get generate => _text('Create another', 'Створити інший');
+  String get passwordLength => _text('Length', 'Довжина');
+  String get passwordHidden =>
+      _text('The password is hidden', 'Пароль приховано');
   String get includeSymbols =>
       _text('Special characters', 'Спеціальні символи');
   String get passwordCopied => _text(
@@ -1349,6 +1453,11 @@ class AppStrings {
           'What is DNS in simple words?',
           'Help me write a polite refusal to a stranger',
         ];
+  String get code => _text('Code', 'Код');
+  String get enterSends => _text(
+    'Enter sends, Shift + Enter starts a new line',
+    'Enter — надіслати, Shift + Enter — новий рядок',
+  );
   String get clearConversation => _text('Clear the dialog', 'Очистити діалог');
   String get retryMessage => _text('Send again', 'Надіслати ще раз');
   String get answerFromGuide =>
@@ -1377,6 +1486,8 @@ class AppStrings {
   String get lastDay => _text('Last 24 hours', 'Останні 24 години');
   String get lastWeek => _text('Last 7 days', 'Останні 7 днів');
   String get lastMonth => _text('Last 30 days', 'Останні 30 днів');
+  String get filters => _text('Filters', 'Фільтри');
+  String get mainSign => _text('Main sign', 'Головна ознака');
   String get resetFilters => _text('Reset filters', 'Скинути фільтри');
   String get noHistory => _text('No checks yet', 'Перевірок ще немає');
   String get noHistoryText => _text(
@@ -1404,8 +1515,8 @@ class AppStrings {
     final amount = checks(count);
     return onServer
         ? _text(
-            'All history on the server ($amount) will be permanently deleted for everyone who uses it.',
-            'Усю історію на сервері ($amount) буде остаточно видалено для всіх, хто ним користується.',
+            'All your history on the server ($amount) will be permanently deleted.',
+            'Усю вашу історію на сервері ($amount) буде остаточно видалено.',
           )
         : _text(
             'All history on this device ($amount) will be permanently deleted.',
@@ -1472,11 +1583,17 @@ class AppStrings {
   String weekday(DateTime date) =>
       (uk ? _weekdaysUk : _weekdaysEn)[date.weekday - 1];
 
+  String clock(DateTime value) =>
+      '${value.hour.toString().padLeft(2, '0')}:'
+      '${value.minute.toString().padLeft(2, '0')}';
+
+  /// `5 груд.`, without the time.
+  String shortDate(DateTime value) =>
+      '${value.day} ${(uk ? _monthsUk : _monthsEn)[value.month - 1]}';
+
   String dateTime(DateTime value, {DateTime? now}) {
     final today = now ?? DateTime.now();
-    final time =
-        '${value.hour.toString().padLeft(2, '0')}:'
-        '${value.minute.toString().padLeft(2, '0')}';
+    final time = clock(value);
     final days = DateTime.utc(
       today.year,
       today.month,
@@ -1586,6 +1703,15 @@ class AppStrings {
     'Правильних відповідей: $correct з $total',
   );
   String get lessonDone => _text('Lesson complete', 'Урок пройдено');
+  String get lessonsAll => _text('All', 'Усі');
+  String get lessonsOpen => _text('To do', 'Не пройдені');
+  String get lessonsFinished => _text('Finished', 'Пройдені');
+  String get noLessonsFinished =>
+      _text('No finished lessons yet', 'Пройдених уроків ще немає');
+  String get noLessonsFinishedText => _text(
+    'A lesson appears here after its test is passed.',
+    'Урок з’явиться тут, щойно ви складете його тест.',
+  );
   String get noLessonsMatching =>
       _text('No lessons match your search', 'За цим пошуком уроків немає');
   String get noLessonsMatchingText => _text(
@@ -1599,10 +1725,16 @@ class AppStrings {
 
   // --- Settings -------------------------------------------------------------------
 
-  String get settingsSubtitle =>
-      _text('Appearance, server and privacy.', 'Вигляд, сервер і приватність.');
+  String get settingsSubtitle => _text(
+    'Appearance, connections and privacy.',
+    'Вигляд, підключення та приватність.',
+  );
   String get appearance => _text('Appearance', 'Вигляд');
   String get darkTheme => _text('Dark theme', 'Темна тема');
+  String get darkThemeText => _text(
+    'Easier on the eyes in the evening. It changes at once.',
+    'Легша для очей увечері. Змінюється одразу.',
+  );
   String get reduceMotion => _text('Reduce motion', 'Менше анімації');
   String get reduceMotionText => _text(
     'Turns off transitions and moving effects. The system setting also applies.',
@@ -1659,8 +1791,6 @@ class AppStrings {
     'The protected storage is unavailable, so the token works until the application closes.',
     'Захищене сховище недоступне, тому токен діятиме до закриття застосунку.',
   );
-  String get historyStorage =>
-      _text('History on this device', 'Історія на цьому пристрої');
   String storedChecks(int count) => _text(
     'Stored: ${checks(count)}. At most 1,000 of the latest are kept.',
     'Збережено: ${checks(count)}. Зберігається не більше 1000 останніх.',
@@ -1685,14 +1815,22 @@ class AppStrings {
           'Passwords are not stored anywhere, and the password itself never leaves the device.',
           'There are no accounts, advertising or analytics.',
         ];
+  String get off => _text('Off', 'Вимкнено');
+  String get mailAccount => _text('Account', 'Акаунт');
+  String get notificationsNeedMail => _text(
+    'They become available when Gmail is connected and the automatic check is on.',
+    'Стануть доступні, коли підключено Gmail і ввімкнено автоматичну перевірку.',
+  );
+  String get localStorage => _text('Local storage', 'Локальне сховище');
+  String get aboutTitle => _text('About the application', 'Про застосунок');
   String get appVersion => _text('Version', 'Версія');
   String get licenses => _text('Open-source licences', 'Ліцензії');
 
   // --- Processes ------------------------------------------------------------------
 
   String get processSubtitle => _text(
-    'Shows running programs that start from unusual places.',
-    'Показує програми, запущені з незвичних місць.',
+    'Shows running programs and marks the ones in unusual places.',
+    'Показує запущені програми та позначає ті, що працюють з незвичних місць.',
   );
   String get processDisclosure => _text(
     'This is a read-only check of file locations and names, not an antivirus. Nothing is stopped, deleted or sent.',
@@ -1706,7 +1844,6 @@ class AppStrings {
     'Android does not let applications see other running programs.',
     'Android не дозволяє застосункам бачити інші запущені програми.',
   );
-  String get runProcessCheck => _text('Check processes', 'Перевірити процеси');
   String get processIdle =>
       _text('The check has not been run yet', 'Перевірку ще не запускали');
   String get processIdleText =>
@@ -1730,10 +1867,30 @@ class AppStrings {
     'Check whether you know these programs. Installers and updates often run from these places too.',
     'Перевірте, чи знаєте ви ці програми. Звідси часто працюють також інсталятори та оновлення.',
   );
-  String processTotals(int checked, int unreadable) => _text(
-    'Checked: $checked. Closed by Windows: $unreadable.',
-    'Перевірено: $checked. Закрито системою Windows: $unreadable.',
+  String get processesChecked => _text('Checked', 'Перевірено');
+  String get processesSuspicious => _text('Need attention', 'Потребують уваги');
+  String get processesHidden =>
+      _text('Hidden by Windows', 'Приховано системою Windows');
+  String get processSearch =>
+      _text('Name, PID or folder', 'Назва, PID або папка');
+  String get processAll => _text('All', 'Усі');
+  String get processNoMatch =>
+      _text('No such program', 'Такої програми не знайдено');
+  String get processNoMatchText => _text(
+    'Nothing matches the search. Check the spelling or show all programs.',
+    'За цим пошуком нічого немає. Перевірте написання або покажіть усі програми.',
   );
+  String get processName => _text('Program', 'Програма');
+  String get processLocation => _text('Location', 'Розташування');
+  String get processState => _text('Risk', 'Ризик');
+
+  /// Never "safe": the check looks only at the name and the folder.
+  String get processOrdinary => _text('No signs', 'Без ознак');
+  String get processOrdinaryText => _text(
+    'The name and the folder have nothing unusual. This alone does not prove that the program is safe.',
+    'Назва й папка не мають нічого незвичного. Саме лише це не доводить, що програма безпечна.',
+  );
+  String get processWhy => _text('Why it is marked', 'Чому позначено');
   String processReason(ProcessReason reason) => switch (reason) {
     ProcessReason.writableLocation => _text(
       'Runs from a temporary folder or Downloads',

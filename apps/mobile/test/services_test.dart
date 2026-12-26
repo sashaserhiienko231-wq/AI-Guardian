@@ -7,10 +7,11 @@ import 'package:ai_guardian/app/conversation.dart';
 import 'package:ai_guardian/app/learning_progress.dart';
 import 'package:ai_guardian/app/providers.dart';
 import 'package:ai_guardian/app/strings.dart';
-import 'package:ai_guardian/screens/scanner_pages.dart';
+import 'package:ai_guardian/screens/link_scanner_page.dart';
 import 'package:ai_guardian/services/api_client.dart';
 import 'package:ai_guardian/services/breach_check.dart';
 import 'package:ai_guardian/services/device_history.dart';
+import 'package:ai_guardian/services/history_analytics.dart';
 import 'package:ai_guardian/services/lessons.dart';
 import 'package:ai_guardian/services/password_tools.dart';
 import 'package:ai_guardian/services/qr_image.dart';
@@ -22,7 +23,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zxing2/qrcode.dart';
 
 import 'support.dart';
 
@@ -158,22 +158,26 @@ void main() {
     });
 
     test('statistics count levels and calendar days', () {
-      final statistics = ScanStatistics.of([
+      final entries = [
         entry('a', score: 90, category: 'Critical'),
         entry('b', score: 25, category: 'Low', kind: ScanKind.email),
         entry('c', score: 18),
         entry('d', category: 'Safe', age: const Duration(days: 20)),
-      ]);
+      ];
+      final statistics = ScanStatistics.of(entries);
       expect(statistics.total, 4);
       expect(statistics.threats, 1);
       expect(statistics.elevated, 1);
       expect(statistics.unknown, 1);
       expect(statistics.low, 1);
       expect(statistics.links, 3);
+      expect(statistics.messages, 1);
+      expect(statistics.critical, 1);
       expect(statistics.score, 75);
-      expect(statistics.activity.length, 7);
-      expect(statistics.activity.last.total, 3);
-      expect(statistics.activity.last.threats, 1);
+      final week = HistoryAnalytics.of(entries, days: 7);
+      expect(week.steps.length, 7);
+      expect(week.steps.last.total, 3);
+      expect(week.steps.last.threats, 1);
       expect(ScanStatistics.of(const []).score, isNull);
     });
 
@@ -653,50 +657,14 @@ void main() {
   });
 
   group('QR images', () {
-    Future<Uint8List> picture(
-      String text, {
-      bool inverted = false,
-      double angle = 0,
-      double scale = 6,
-      int size = 420,
-    }) async {
-      // Most generators write plain UTF-8 bytes without naming the encoding.
-      final bytes = latin1.decode(utf8.encode(text));
-      final matrix = Encoder.encode(bytes, ErrorCorrectionLevel.m).matrix!;
-      final recorder = ui.PictureRecorder();
-      final canvas = ui.Canvas(recorder);
-      final (paper, ink) = inverted
-          ? (const ui.Color(0xFF101010), const ui.Color(0xFFF0F0F0))
-          : (const ui.Color(0xFFF4F1EA), const ui.Color(0xFF202020));
-      canvas.drawPaint(ui.Paint()..color = paper);
-      canvas
-        ..translate(size / 2, size / 2)
-        ..rotate(angle)
-        ..scale(scale)
-        ..translate(-matrix.width / 2, -matrix.height / 2);
-      for (var x = 0; x < matrix.width; x++) {
-        for (var y = 0; y < matrix.height; y++) {
-          if (matrix.get(x, y) == 1) {
-            canvas.drawRect(
-              ui.Rect.fromLTWH(x.toDouble(), y.toDouble(), 1.02, 1.02),
-              ui.Paint()..color = ink,
-            );
-          }
-        }
-      }
-      final image = await recorder.endRecording().toImage(size, size);
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      return data!.buffer.asUint8List();
-    }
-
     test('codes are read from screenshots and photos', () async {
       const link = 'https://example.com/меню?стіл=12';
-      expect(await QrImage.decode(await picture(link)), link);
-      expect(await QrImage.decode(await picture('Café')), 'Café');
-      expect(await QrImage.decode(await picture(link, inverted: true)), link);
-      expect(await QrImage.decode(await picture(link, angle: 0.3)), link);
+      expect(await QrImage.decode(await qrPicture(link)), link);
+      expect(await QrImage.decode(await qrPicture('Café')), 'Café');
+      expect(await QrImage.decode(await qrPicture(link, inverted: true)), link);
+      expect(await QrImage.decode(await qrPicture(link, angle: 0.3)), link);
       expect(
-        await QrImage.decode(await picture(link, size: 3200, scale: 40)),
+        await QrImage.decode(await qrPicture(link, size: 3200, scale: 40)),
         link,
       );
     });

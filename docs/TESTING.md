@@ -29,6 +29,8 @@ The latest results are in the [Test Report](TEST_REPORT.md).
 | `services_test.dart` | History and settings files, API client, fallback, token, passwords, QR pictures |
 | `mail_test.dart` | Gmail protection from the sign-in to disconnecting, notifications, background check |
 | `protection_test.dart` | The panel of the protection sources and its details |
+| `screens_test.dart` | Every page and state with the real fonts in both themes, on phones and in windows, also with large text: layout, no cut or torn text, size and name of every control. Can save them as pictures, see [Design system](DESIGN_SYSTEM.md) |
+| `interface_test.dart` | Contrast, keyboard, screen reader, notifications, charts, tables, hidden passwords, chat, title bar |
 | `widget_test.dart` | Every screen with and without a server, every step of all lessons, sizes, keyboard, themes, clipboard |
 
 ## Real plugins (`apps/mobile/integration_test`)

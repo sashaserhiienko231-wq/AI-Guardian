@@ -25,6 +25,13 @@
 - Several people can use one server: each connects an own Gmail and sees only own checks,
   lessons, and mail. The personal key can be copied to a second own device.
 - Hosting on Google Cloud Run: `cloudrun.yaml` and a comparison of free services.
+- Overview: charts of the checks, found threats, risk levels, and kinds of threats for 7, 30,
+  or 90 days, compared with the period before. They use saved checks only.
+- Notifications about dangerous messages and broken protection sources, until they are read.
+- Process check: a table of every checked program with a search, a filter, and sorting. Before,
+  only marked programs were listed.
+- Assistant: earlier dialogs of the session, the time of an answer, and "send again".
+- History: sorting by the headings of the table and a view of every check.
 
 ### Fixed
 
@@ -52,6 +59,12 @@
 
 ### Changed
 
+- New design of every screen with one [design system](DESIGN_SYSTEM.md): two separately chosen
+  themes, own fonts and icons inside of the application, navigation in groups, layouts for
+  phones and for windows of every size, and a new mark of the application.
+- Settings have sections, and other pages open the right one directly.
+- A created password stays hidden until it is shown on purpose.
+- The title bar of Windows 11 has the colour of the chosen theme.
 - The server needs the header `X-Mailbox-Key` for the history, statistics, and lessons. Rows
   saved before have no owner and are no longer shown; the history in the application stays.
 - A lesson counts as finished from 60 % of right answers. Lessons finished before stay so.

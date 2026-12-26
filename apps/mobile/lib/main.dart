@@ -13,17 +13,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app/app_shell.dart';
 import 'app/design_system.dart';
 import 'app/mail.dart';
-import 'app/motion.dart';
 import 'app/providers.dart';
 import 'app/strings.dart';
 import 'screens/assistant_page.dart';
 import 'screens/dashboard_page.dart';
+import 'screens/email_page.dart';
 import 'screens/history_page.dart';
 import 'screens/learning_page.dart';
+import 'screens/link_scanner_page.dart';
 import 'screens/password_page.dart';
 import 'screens/process_safety_page.dart';
 import 'screens/qr_scanner_page.dart';
-import 'screens/scanner_pages.dart';
 import 'screens/settings_page.dart';
 import 'services/assistant_guide.dart';
 import 'services/device_history.dart';
@@ -31,9 +31,11 @@ import 'services/lessons.dart';
 import 'services/secret_store.dart';
 import 'services/security_engine.dart';
 import 'services/settings_file.dart';
+import 'services/title_bar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(_fontLicenses);
   try {
     final container = await createContainer();
     runApp(
@@ -52,6 +54,19 @@ Future<void> main() async {
       ),
     );
     runApp(const _StartupFailure());
+  }
+}
+
+/// The licences of the fonts and the icons, for the page with all licences.
+Stream<LicenseEntry> _fontLicenses() async* {
+  for (final (name, file) in const [
+    ('Inter', 'Inter-OFL'),
+    ('JetBrains Mono', 'JetBrainsMono-OFL'),
+    ('Lucide', 'Lucide-LICENSE'),
+  ]) {
+    yield LicenseEntryWithLineBreaks([
+      name,
+    ], await rootBundle.loadString('assets/fonts/$file.txt'));
   }
 }
 
@@ -169,7 +184,13 @@ GoRouter _createRouter() => GoRouter(
         _route('/assistant', (_) => const AssistantPage()),
         _route('/history', (_) => const HistoryPage()),
         _route('/learning', (_) => const LearningPage()),
-        _route('/settings', (_) => const SettingsPage()),
+        _route(
+          '/settings',
+          (state) => SettingsPage(
+            part: SettingsPart.values
+                .asNameMap()[state.uri.queryParameters['part']],
+          ),
+        ),
         _route('/processes', (_) => const ProcessSafetyPage()),
       ],
     ),
@@ -182,29 +203,14 @@ GoRoute _route(String path, Widget Function(GoRouterState state) builder) =>
       pageBuilder: (context, state) => CustomTransitionPage<void>(
         key: state.pageKey,
         child: builder(state),
-        transitionDuration: Motion.of(
-          context,
-          const Duration(milliseconds: 240),
-        ),
-        reverseTransitionDuration: Motion.of(
-          context,
-          const Duration(milliseconds: 120),
-        ),
+        transitionDuration: Motion.of(context, Motion.normal),
+        reverseTransitionDuration: Motion.of(context, Motion.fast),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           if (Motion.reduced(context)) return child;
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          );
           return FadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0.018, 0),
-                end: Offset.zero,
-              ).animate(curved),
-              child: child,
-            ),
+            opacity: animation.drive(CurveTween(curve: Motion.curve)),
+            // The page that leaves must not shine through the new one.
+            child: ColoredBox(color: context.palette.background, child: child),
           );
         },
       ),
@@ -219,6 +225,17 @@ class AiGuardianApp extends ConsumerStatefulWidget {
 
 class _AiGuardianAppState extends ConsumerState<AiGuardianApp> {
   late final GoRouter _router = _createRouter();
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(
+      darkThemeProvider,
+      (_, dark) =>
+          paintTitleBar(dark ? GuardianPalette.dark : GuardianPalette.light),
+      fireImmediately: true,
+    );
+  }
 
   @override
   void dispose() {
@@ -270,7 +287,7 @@ class _StartupFailure extends StatelessWidget {
     theme: GuardianTheme.dark,
     home: Scaffold(
       body: EmptyState(
-        icon: Icons.error_outline_rounded,
+        icon: AppIcons.circleAlert,
         title: 'AI Guardian',
         message:
             '${const AppStrings(true).startupFailed}\n\n'

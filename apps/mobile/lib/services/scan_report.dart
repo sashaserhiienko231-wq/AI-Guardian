@@ -194,9 +194,6 @@ class HistoryEntry {
   };
 }
 
-/// Number of checks on one calendar day.
-typedef DayActivity = ({DateTime date, int total, int threats});
-
 /// Totals for the dashboard, computed from saved checks.
 class ScanStatistics {
   const ScanStatistics({
@@ -207,30 +204,19 @@ class ScanStatistics {
     required this.unknown,
     required this.links,
     required this.messages,
-    required this.activity,
+    required this.critical,
   });
 
-  factory ScanStatistics.of(Iterable<HistoryEntry> entries, {DateTime? now}) {
-    final today = now ?? DateTime.now();
-    final days = {
-      for (var back = 6; back >= 0; back--)
-        DateTime(today.year, today.month, today.day - back): (0, 0),
-    };
+  factory ScanStatistics.of(Iterable<HistoryEntry> entries) {
     final levels = <RiskLevel, int>{};
     var links = 0;
     var messages = 0;
+    var critical = 0;
     for (final entry in entries) {
       levels.update(entry.level, (count) => count + 1, ifAbsent: () => 1);
       if (entry.kind == ScanKind.url) links++;
       if (entry.kind == ScanKind.email) messages++;
-      final created = entry.createdAt;
-      final day = DateTime(created.year, created.month, created.day);
-      if (days[day] case (final total, final threats)) {
-        days[day] = (
-          total + 1,
-          threats + (entry.level == RiskLevel.high ? 1 : 0),
-        );
-      }
+      if (_isCritical(entry.category)) critical++;
     }
     return ScanStatistics(
       total: entries.length,
@@ -240,10 +226,7 @@ class ScanStatistics {
       unknown: levels[RiskLevel.unknown] ?? 0,
       links: links,
       messages: messages,
-      activity: [
-        for (final MapEntry(:key, value: (total, threats)) in days.entries)
-          (date: key, total: total, threats: threats),
-      ],
+      critical: critical,
     );
   }
 
@@ -264,17 +247,17 @@ class ScanStatistics {
       unknown: number('unknown_scans'),
       links: number('links_checked'),
       messages: number('messages_checked'),
-      activity: [
-        for (final day in _maps(json['activity']))
-          if (DateTime.tryParse(day['date']?.toString() ?? '') case final date?)
-            (
-              date: date,
-              total: (day['total'] as num? ?? 0).round(),
-              threats: (day['threats'] as num? ?? 0).round(),
-            ),
-      ],
+      critical: [
+        for (final item in _maps(json['threat_distribution']))
+          if (_isCritical(item['category']?.toString() ?? ''))
+            (item['count'] as num? ?? 0).round(),
+      ].fold(0, (sum, count) => sum + count),
     );
   }
+
+  /// The highest result of a check; a code that runs a script has its own.
+  static bool _isCritical(String category) =>
+      const {'CRITICAL', 'MALICIOUS'}.contains(category.toUpperCase());
 
   final int total;
   final int threats;
@@ -283,9 +266,7 @@ class ScanStatistics {
   final int unknown;
   final int links;
   final int messages;
-
-  /// The last seven days, oldest first.
-  final List<DayActivity> activity;
+  final int critical;
 
   /// Share of checks without a high risk; null until something was checked.
   int? get score => total == 0 ? null : 100 - (threats * 100 / total).round();

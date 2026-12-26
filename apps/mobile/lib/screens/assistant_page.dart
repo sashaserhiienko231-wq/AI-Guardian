@@ -1,17 +1,17 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:markdown/markdown.dart' as md;
 
 import '../app/conversation.dart';
 import '../app/design_system.dart';
-import '../app/emblem.dart';
-import '../app/motion.dart';
 import '../app/providers.dart';
 import '../app/strings.dart';
-import 'shared_widgets.dart';
+import 'chat_message.dart';
 
 class AssistantPage extends ConsumerStatefulWidget {
   const AssistantPage({super.key});
@@ -20,13 +20,13 @@ class AssistantPage extends ConsumerStatefulWidget {
   ConsumerState<AssistantPage> createState() => _AssistantPageState();
 }
 
-/// Answers that have been typed out once and are now shown at once.
-final _typed = Expando<bool>();
-
 class _AssistantPageState extends ConsumerState<AssistantPage> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   late final _focus = FocusNode(onKeyEvent: _onKey);
+
+  /// Until the person scrolls by hand.
+  bool _following = true;
 
   @override
   void initState() {
@@ -61,15 +61,43 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   }
 
   void _showLatest() {
+    _following = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
       final end = _scroll.position.maxScrollExtent;
       if (Motion.reduced(context)) {
         _scroll.jumpTo(end);
+        _follow();
       } else {
         _scroll.animateTo(end, duration: Motion.normal, curve: Motion.curve);
       }
     });
+  }
+
+  /// Keeps a growing answer in view, but never scrolls its first line away.
+  void _follow() {
+    final messages = ref.read(conversationProvider).messages;
+    if (!mounted || !_following || messages.isEmpty) return;
+    final message = GlobalObjectKey(
+      messages.last,
+    ).currentContext?.findRenderObject();
+    if (message == null) return;
+    final position = _scroll.position;
+    final top = RenderAbstractViewport.of(
+      message,
+    ).getOffsetToReveal(message, 0).offset;
+    final offset = min(position.maxScrollExtent, top);
+    if (offset > position.pixels) _scroll.jumpTo(offset);
+  }
+
+  bool _onScroll(Notification notification) {
+    if (notification is UserScrollNotification &&
+        notification.direction != ScrollDirection.idle) {
+      _following = false;
+    } else if (notification is ScrollMetricsNotification) {
+      _follow();
+    }
+    return false;
   }
 
   @override
@@ -88,13 +116,13 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     return PageScaffold(
       title: strings.assistant,
       subtitle: strings.assistantSubtitle,
-      maxWidth: 920,
+      maxWidth: 900,
       fill: true,
       actions: [
         if (conversation.earlier.isNotEmpty)
           PopupMenuButton<int>(
             tooltip: strings.earlierConversations,
-            icon: const Icon(Icons.history_rounded),
+            icon: const Icon(AppIcons.history),
             onSelected: controller.reopen,
             itemBuilder: (context) => [
               for (final (index, earlier) in conversation.earlier.indexed)
@@ -109,414 +137,313 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
             ],
           ),
         if (messages.isNotEmpty) ...[
-          IconButton(
+          AppIconButton(
+            icon: AppIcons.trash2,
             tooltip: strings.clearConversation,
             onPressed: controller.clear,
-            icon: const Icon(Icons.delete_sweep_outlined),
           ),
-          TextButton.icon(
-            onPressed: controller.startNew,
-            icon: const Icon(Icons.add_comment_outlined, size: 19),
-            label: Text(strings.newConversation),
-          ),
+          // Large text on a narrow phone leaves no room beside the title.
+          if (MediaQuery.widthOf(context) <
+              MediaQuery.textScalerOf(context).scale(10) * 38)
+            AppIconButton(
+              icon: AppIcons.plus,
+              tooltip: strings.newConversation,
+              onPressed: controller.startNew,
+            )
+          else
+            SecondaryButton(
+              icon: AppIcons.plus,
+              label: strings.newConversation,
+              onPressed: controller.startNew,
+            ),
         ],
       ],
       child: LayoutBuilder(
-        builder: (context, constraints) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: messages.isEmpty
-                  ? _EmptyConversation(strings: strings, onPrompt: _send)
-                  : ListView.builder(
-                      controller: _scroll,
-                      padding: const EdgeInsets.only(bottom: GuardianSpace.md),
-                      itemCount:
-                          messages.length + (conversation.waiting ? 1 : 0),
-                      itemBuilder: (context, index) => index == messages.length
-                          ? _Waiting(strings: strings)
-                          : Reveal(
-                              key: ObjectKey(messages[index]),
-                              child: _Bubble(
-                                message: messages[index],
-                                strings: strings,
-                              ),
-                            ),
-                    ),
-            ),
-            if (constraints.maxHeight >= 320)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      guideOnly
-                          ? strings.assistantLocal
-                          : strings.assistantServer,
-                      style: context.text.bodySmall?.copyWith(
-                        color: context.palette.muted,
-                      ),
-                    ),
-                    if (guideOnly)
-                      TextButton(
-                        onPressed: () => context.go('/settings'),
-                        child: Text(strings.connectGemini),
-                      ),
-                  ],
-                ),
-              ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('assistant-input'),
-                    controller: _input,
-                    focusNode: _focus,
-                    minLines: 1,
-                    maxLines: 5,
-                    inputFormatters: [
-                      LengthLimitingTextInputFormatter(
-                        ConversationController.maximumLength,
-                      ),
-                    ],
-                    decoration: InputDecoration(
-                      hintText: strings.assistantHint,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: GuardianSpace.sm),
-                PressScale(
-                  child: IconButton.filled(
-                    tooltip: strings.send,
-                    style: IconButton.styleFrom(
-                      backgroundColor: context.palette.primary,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(54, 54),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(
-                          GuardianRadius.small,
+        builder: (context, constraints) {
+          // A phone on its side or large text leave no room for the note
+          // beside the messages; then it is a part of the first screen.
+          final roomy =
+              constraints.maxHeight >=
+              MediaQuery.textScalerOf(context).scale(15) * 20;
+          final note = _Note(guideOnly: guideOnly, strings: strings);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: messages.isEmpty
+                    ? _EmptyConversation(
+                        strings: strings,
+                        onPrompt: _send,
+                        note: roomy ? null : note,
+                      )
+                    : NotificationListener<Notification>(
+                        onNotification: _onScroll,
+                        child: ListView.builder(
+                          controller: _scroll,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: GuardianSpace.lg,
+                          ),
+                          itemCount:
+                              messages.length + (conversation.waiting ? 1 : 0),
+                          itemBuilder: (context, index) =>
+                              index == messages.length
+                              ? WaitingMessage(strings: strings)
+                              : Reveal(
+                                  key: GlobalObjectKey(messages[index]),
+                                  child: MessageView(
+                                    message: messages[index],
+                                    strings: strings,
+                                  ),
+                                ),
                         ),
                       ),
-                    ),
-                    onPressed: conversation.waiting
-                        ? null
-                        : () => _send(_input.text),
-                    icon: const Icon(Icons.arrow_upward_rounded),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+              ),
+              if (roomy) note,
+              _Composer(
+                input: _input,
+                focus: _focus,
+                waiting: conversation.waiting,
+                strings: strings,
+                onSend: () => _send(_input.text),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
 class _EmptyConversation extends StatelessWidget {
-  const _EmptyConversation({required this.strings, required this.onPrompt});
+  const _EmptyConversation({
+    required this.strings,
+    required this.onPrompt,
+    this.note,
+  });
+
+  // In the order of `examplePrompts`.
+  static const _icons = [
+    AppIcons.fishingHook,
+    AppIcons.phoneCall,
+    AppIcons.keyRound,
+    AppIcons.lifeBuoy,
+    AppIcons.network,
+    AppIcons.messageSquareText,
+  ];
 
   final AppStrings strings;
   final ValueChanged<String> onPrompt;
+  final Widget? note;
 
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: GuardianSpace.sm),
       child: Column(
         children: [
-          const ShieldEmblem(state: ShieldState.idle, size: 110),
-          const SizedBox(height: GuardianSpace.sm),
+          const IconTile(AppIcons.sparkles, size: 52),
+          const SizedBox(height: GuardianSpace.lg),
           Text(
             strings.assistantEmptyTitle,
             textAlign: TextAlign.center,
-            style: context.text.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
+            style: context.text.headlineSmall,
+          ),
+          const SizedBox(height: GuardianSpace.sm),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Text(
+              strings.assistantEmpty,
+              textAlign: TextAlign.center,
+              style: context.text.bodyMedium?.copyWith(
+                color: context.palette.muted,
+              ),
             ),
           ),
-          const SizedBox(height: GuardianSpace.xs),
-          Text(
-            strings.assistantEmpty,
-            textAlign: TextAlign.center,
-            style: context.text.bodyMedium?.copyWith(
-              color: context.palette.muted,
-            ),
-          ),
-          const SizedBox(height: GuardianSpace.lg),
+          const SizedBox(height: GuardianSpace.xl),
           CardGrid(
-            minimumWidth: 300,
+            minimumWidth: 280,
             maximumColumns: 2,
+            gap: GuardianSpace.sm,
             children: [
-              for (final prompt in strings.examplePrompts)
-                InteractiveSurfaceCard(
-                  onTap: () => onPrompt(prompt),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(prompt)),
-                      const SizedBox(width: GuardianSpace.sm),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 18,
-                        color: context.palette.blue,
-                      ),
-                    ],
+              for (final (index, prompt) in strings.examplePrompts.indexed)
+                Reveal(
+                  order: index,
+                  child: SecurityCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: GuardianSpace.lg,
+                      vertical: GuardianSpace.md,
+                    ),
+                    onTap: () => onPrompt(prompt),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _icons[index],
+                          size: 18,
+                          color: context.palette.accent,
+                        ),
+                        const SizedBox(width: GuardianSpace.md),
+                        Expanded(
+                          child: Text(prompt, style: context.text.bodyMedium),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],
           ),
+          ?note,
         ],
       ),
     ),
   );
 }
 
-class _Waiting extends StatelessWidget {
-  const _Waiting({required this.strings});
+/// Who answers here, and what this means for the person.
+class _Note extends StatelessWidget {
+  const _Note({required this.guideOnly, required this.strings});
 
+  final bool guideOnly;
   final AppStrings strings;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: Row(
-      children: [
-        const ShieldEmblem(state: ShieldState.scanning, size: 52),
-        const SizedBox(width: GuardianSpace.sm),
-        Expanded(child: Text(strings.assistantThinking)),
-      ],
-    ),
-  );
-}
-
-class _Bubble extends ConsumerWidget {
-  const _Bubble({required this.message, required this.strings});
-
-  final ChatMessage message;
-  final AppStrings strings;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = context.palette;
-    final error = message.error;
-    if (error != null) {
-      final controller = ref.read(conversationProvider.notifier);
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: NoticePanel(
-          icon: Icons.error_outline_rounded,
-          color: palette.warning,
-          message: assistantError(error, strings),
-          action: Wrap(
-            children: [
-              TextButton(
-                onPressed: () => controller.send(message.text),
-                child: Text(strings.retryMessage),
-              ),
-              TextButton(
-                onPressed: () => controller.send(message.text, useGuide: true),
-                child: Text(strings.answerFromGuide),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    final fromUser = message.fromUser;
-    return LayoutBuilder(
-      builder: (context, constraints) => Align(
-        alignment: fromUser ? Alignment.centerRight : Alignment.centerLeft,
-        child: Container(
-          constraints: BoxConstraints(
-            maxWidth: constraints.maxWidth * (fromUser ? 0.82 : 0.94),
-          ),
-          margin: const EdgeInsets.only(bottom: 14),
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          decoration: BoxDecoration(
-            color: fromUser
-                ? palette.primary.withValues(alpha: 0.22)
-                : palette.surface,
-            borderRadius: BorderRadius.circular(GuardianRadius.medium),
-            border: Border.all(
-              color: fromUser
-                  ? palette.primary.withValues(alpha: 0.4)
-                  : palette.outline,
-            ),
-          ),
-          child: fromUser
-              ? Semantics(
-                  label: strings.userIdentity,
-                  child: SelectableText(message.text),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _TypedAnswer(message: message, strings: strings),
-                    if (message.truncated)
-                      Padding(
-                        padding: const EdgeInsets.only(top: GuardianSpace.sm),
-                        child: Text(
-                          strings.answerTruncated,
-                          style: context.text.bodySmall?.copyWith(
-                            color: palette.warning,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: GuardianSpace.sm),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            strings.answerSource(
-                              message.provider,
-                              message.generated,
-                            ),
-                            style: context.text.labelSmall?.copyWith(
-                              color: palette.muted,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: strings.copy,
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () =>
-                              copyText(context, message.text, strings.copied),
-                          icon: const Icon(Icons.copy_rounded, size: 17),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Types a new answer out, a few words at a time.
-class _TypedAnswer extends StatefulWidget {
-  const _TypedAnswer({required this.message, required this.strings});
-
-  final ChatMessage message;
-  final AppStrings strings;
-
-  @override
-  State<_TypedAnswer> createState() => _TypedAnswerState();
-}
-
-class _TypedAnswerState extends State<_TypedAnswer>
-    with SingleTickerProviderStateMixin {
-  // Formatting the text again on every frame would be slow for long answers.
-  static const _steps = 40;
-
-  late final _words = RegExp(
-    r'\S+\s*',
-  ).allMatches(widget.message.text).map((match) => match.end).toList();
-  late final _controller = AnimationController(
-    vsync: this,
-    duration: Duration(
-      milliseconds: (_words.length * 28).clamp(200, 2200).toInt(),
-    ),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_controller.isAnimating || _controller.isCompleted) return;
-    if (_typed[widget.message] ?? Motion.reduced(context)) {
-      _controller.value = 1;
-    } else {
-      _controller.forward();
-    }
-    _typed[widget.message] = true;
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
-    final code = context.text.bodyMedium?.copyWith(
-      fontFamily: 'monospace',
-      fontFamilyFallback: const ['Consolas', 'Courier New'],
-      fontSize: 13,
-      color: context.palette.cyan,
-      backgroundColor: Colors.transparent,
+    final text = Row(
+      children: [
+        Icon(
+          guideOnly ? AppIcons.bookOpen : AppIcons.info,
+          size: 15,
+          color: context.palette.faint,
+        ),
+        const SizedBox(width: GuardianSpace.sm),
+        Expanded(
+          child: Text(
+            guideOnly ? strings.assistantLocal : strings.assistantServer,
+            style: context.text.labelSmall,
+          ),
+        ),
+      ],
     );
-    final sheet = MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-      p: context.text.bodyMedium,
-      code: code,
-      codeblockPadding: EdgeInsets.zero,
-      codeblockDecoration: const BoxDecoration(),
+    final connect = TextButton(
+      onPressed: () => context.go('/settings?part=gemini'),
+      child: Text(strings.connectGemini),
     );
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final step = (_controller.value * _steps).floor() / _steps;
-        final end = step >= 1 || _words.isEmpty
-            ? widget.message.text.length
-            : _words[(step * (_words.length - 1)).floor()];
-        // Links in generated text are shown but never opened.
-        return MarkdownBody(
-          key: ValueKey(step >= 1),
-          data: widget.message.text.substring(0, end),
-          selectable: step >= 1,
-          imageBuilder: (_, _, _) => const SizedBox.shrink(),
-          builders: {'pre': _CodeBlock(widget.strings, code)},
-          styleSheet: sheet,
-        );
-      },
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: !guideOnly
+          ? text
+          : MediaQuery.sizeOf(context).width < 600
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [text, connect],
+            )
+          : Row(
+              children: [
+                Expanded(child: text),
+                const SizedBox(width: GuardianSpace.sm),
+                connect,
+              ],
+            ),
     );
   }
 }
 
-class _CodeBlock extends MarkdownElementBuilder {
-  _CodeBlock(this.strings, this.style);
+/// The place to write: grows with the text and keeps the button inside.
+class _Composer extends StatelessWidget {
+  const _Composer({
+    required this.input,
+    required this.focus,
+    required this.waiting,
+    required this.strings,
+    required this.onSend,
+  });
 
+  final TextEditingController input;
+  final FocusNode focus;
+  final bool waiting;
   final AppStrings strings;
-  final TextStyle? style;
+  final VoidCallback onSend;
 
   @override
-  bool isBlockElement() => true;
-
-  @override
-  Widget visitElementAfterWithContext(
-    BuildContext context,
-    md.Element element,
-    TextStyle? preferredStyle,
-    TextStyle? parentStyle,
-  ) {
-    final code = element.textContent.trimRight();
+  Widget build(BuildContext context) {
     final palette = context.palette;
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      decoration: BoxDecoration(
-        color: palette.background,
-        borderRadius: BorderRadius.circular(GuardianRadius.small),
-        border: Border.all(color: palette.outline),
+    const plain = InputBorder.none;
+    return ListenableBuilder(
+      listenable: focus,
+      builder: (context, child) => AnimatedContainer(
+        duration: Motion.of(context, Motion.fast),
+        padding: const EdgeInsets.fromLTRB(GuardianSpace.lg, 4, 6, 6),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(GuardianRadius.large),
+          border: Border.all(
+            color: focus.hasFocus ? palette.accent : palette.outlineStrong,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: palette.shadow,
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: child,
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.all(12),
-              child: Text(code, style: style),
+            child: TextField(
+              key: const Key('assistant-input'),
+              controller: input,
+              focusNode: focus,
+              minLines: 1,
+              maxLines: 6,
+              style: context.text.bodyLarge,
+              inputFormatters: [
+                LengthLimitingTextInputFormatter(
+                  ConversationController.maximumLength,
+                ),
+              ],
+              decoration: InputDecoration(
+                hintText: strings.assistantHint,
+                helperText: _hasKeyboard ? strings.enterSends : null,
+                helperStyle: context.text.labelSmall?.copyWith(
+                  color: palette.faint,
+                ),
+                filled: false,
+                border: plain,
+                enabledBorder: plain,
+                focusedBorder: plain,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+              ),
             ),
           ),
-          IconButton(
-            tooltip: strings.copyCode,
-            visualDensity: VisualDensity.compact,
-            onPressed: () => copyText(context, code, strings.copied),
-            icon: const Icon(Icons.copy_rounded, size: 16),
+          const SizedBox(width: GuardianSpace.sm),
+          PressScale(
+            enabled: !waiting,
+            child: IconButton.filled(
+              tooltip: strings.send,
+              style: IconButton.styleFrom(
+                backgroundColor: palette.primary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.square(44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(GuardianRadius.medium),
+                ),
+              ),
+              onPressed: waiting ? null : onSend,
+              icon: waiting
+                  ? const BusyIndicator()
+                  : const Icon(AppIcons.arrowUp, size: 20),
+            ),
           ),
         ],
       ),
     );
   }
 }
+
+bool get _hasKeyboard => switch (defaultTargetPlatform) {
+  TargetPlatform.android || TargetPlatform.iOS => false,
+  _ => true,
+};

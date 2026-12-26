@@ -10,7 +10,8 @@ Python 3.12.
 | Server tests with SQLite and the newest libraries a new installation gets | 456 passed |
 | Server tests with PostgreSQL 16 | 456 passed |
 | `flutter analyze` | No issues |
-| Application tests | 352 passed |
+| Application tests | 464 passed. 82 of them draw every page and state with the real fonts |
+| Text contrast of both themes on every surface | At least 4.5 : 1 |
 | Two people on a separately running server | 24 of 24 checks, see the [audit](MULTI_USER_AUDIT.md) |
 | Integration test in the real Windows application with a running server | 8 passed |
 | Update of a database with data by the last migration, on SQLite and PostgreSQL | The data stayed |
@@ -25,14 +26,14 @@ format of the official documentation. The real services were tried separately, s
 
 | File | Result |
 | --- | --- |
-| `build/AI-Guardian-Windows.zip` | Built with `scripts/build_windows.ps1`, 16,359,343 bytes |
-| `build/AI-Guardian-Android.apk` | Built with `scripts/build_android.ps1`, 82,841,519 bytes |
+| `build/AI-Guardian-Windows.zip` | Built with `scripts/build_windows.ps1`, 17,216,503 bytes |
+| `build/AI-Guardian-Android.apk` | Built with `scripts/build_android.ps1`, 83,857,451 bytes |
 
 SHA-256:
 
 ```text
-945b68c41cb3ca65f879fd56a5d7e5f489ce4086e2be62bebed3b77e684dbeaf  AI-Guardian-Windows.zip
-1331f5e2f3a0c6bd107f64cf1c7ad7215f7e491707e95531450d8efbfe204885  AI-Guardian-Android.apk
+ab52e3d3dd03dd4650399507db9943836d6b93dd5bd55454a35ba57189e0bafa  AI-Guardian-Windows.zip
+26fa597c428f808b6c0e8908be45f4d4711a4a1ae87ca228fe4ad0198ad95464  AI-Guardian-Android.apk
 ```
 
 The APK has the debug certificate and must not be published. The Windows files are not
@@ -42,6 +43,30 @@ Every file inside both releases was searched for the values of `.env`, the clien
 the connected address, the encrypted permission, stored senders and subjects, the names of
 user folders, and the usual patterns of keys. Neither contains any of them, a database, or a
 server address.
+
+## Speed and size of the new design
+
+The same computer and the same data as before the new design. Windows: the release with a server
+and 90 checks. Android: the release on an emulator with Android 16.
+
+| Measurement | Before | After |
+| --- | --- | --- |
+| Windows archive | 16,359,343 bytes | 17,216,503 bytes |
+| Android package | 82,841,519 bytes | 83,857,451 bytes |
+| Windows: window visible after the start | 0.41 to 0.74 s | 0.42 to 0.74 s |
+| Windows: memory after the start | 165 MB | 171 to 195 MB |
+| Android: cold start, median of six | 1.71 s | 1.54 s |
+| Android: memory after the start | 99 MB | 102 MB |
+
+Frames of the new design on Windows, measured in a profile build with 1,000 saved checks, while
+every page was opened and scrolled from one end to the other:
+
+- 1,266 frames, 9 of them (0.7 %) took longer than one step of a 60 Hz screen
+- half of the frames of a page were built in 0.2 to 2.2 ms and drawn in 0.9 to 2.3 ms
+- the longest build of a page took 26 ms (learning center)
+
+The archives grew by the fonts and the icons inside of the application. The Android package
+keeps only the used icons.
 
 ## Protection sources with the real services
 
@@ -68,26 +93,30 @@ tested with prepared answers only.
 
 ## Checked by hand in the release builds
 
-Windows, the last build, started from the unpacked archive as a new person with empty data:
+Windows, the last build with the new design, started from the unpacked archive:
 
-- the first start invites to connect an own Gmail; no address, server, or history is present
-- the panel of the protection sources with a working server, with wrong keys, and without a
-  server; when the server disappears, a repeated check takes back every earlier "Ready"
-- the details of Google Safe Browsing with the steps for a key, and of the lists with
-  sources and dates
+- as a new person with empty data: the first start invites to check something and to connect
+  an own Gmail; no address, server, or history is present
+- with a server and saved checks: all pages in both themes, a check of an imitated address, a
+  weak password, the list of the running programs, and one answer of the real Gemini (3 seconds)
+- all pages in windows of 1366 x 768, 1600 x 900, and 1920 x 1080 (one of the builds before)
 
-Android 16 (emulator), the last build:
+Android 16 (emulator), the last build with the new design:
 
-- installed over the previous build: the history stayed
-- the panel without a server and with the server of the author, as a new person
-- a repeated check without internet
+- installed over the previous build: the history, the finished lesson, and the settings stayed
+- all pages in both themes on 1080 x 2400, with a server and a check of an imitated address
+- all pages on a screen 360 px wide with a text size of 130 %
+- on one of the builds before: the picture of the camera, the notifications, a whole lesson with
+  its test, an answer of the real Gemini, and the phone on its side
 
-Earlier builds of version 3.0.0 were checked in more detail:
+Builds of version 3.0.0 with the previous design were checked in more detail:
 
-- Windows: overview, mail, passwords, assistant, learning center, settings, both themes
-- Android: update over 2.1 and 3.0 with the history, both themes, learning center, leaked
-  passwords, a server with a token, the whole way of Gmail with prepared answers of Google,
-  and a notification while the application was closed
+- Windows: the panel of the protection sources with a working server, with wrong keys, and
+  without a server; when the server disappears, a repeated check takes back every earlier
+  "Ready"; the details of Google Safe Browsing and of the lists
+- Android: update over 2.1 with the history, leaked passwords, a server with a token, a repeated
+  check without internet, the whole way of Gmail with prepared answers of Google, and a
+  notification while the application was closed
 
 Server in the configuration of Google Cloud Run, started on this computer, before the lists
 were added: 5.9 seconds to start, 212 MB of memory. With the lists the server on Windows uses

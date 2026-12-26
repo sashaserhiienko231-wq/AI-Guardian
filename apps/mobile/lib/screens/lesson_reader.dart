@@ -1,17 +1,14 @@
-import 'dart:math' as math;
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/design_system.dart';
-import '../app/emblem.dart';
 import '../app/learning_progress.dart';
-import '../app/motion.dart';
 import '../app/providers.dart';
 import '../app/strings.dart';
 import '../services/lessons.dart';
+import 'lesson_card.dart';
+import 'lesson_exercises.dart';
+import 'lesson_theory.dart';
 
 /// A lesson read step by step: goals, theory, an example done together, a
 /// practical task, control questions, the test and its result.
@@ -28,10 +25,11 @@ class LessonReader extends ConsumerStatefulWidget {
 
 class _LessonReaderState extends ConsumerState<LessonReader> {
   late final Lesson _lesson = widget.lesson;
-  late final int _quizStep = _lesson.sections.length + 4;
+  late final int _quizStep = _lesson.stepsBeforeTest;
   late final int _resultStep = _quizStep + 1;
   late final _progress = ref.read(learningProgressProvider.notifier);
   late int _step = _start();
+  final _scroll = ScrollController();
   final _answers = <int, int>{};
   LessonResult? _result;
   bool _notSynced = false;
@@ -50,12 +48,17 @@ class _LessonReaderState extends ConsumerState<LessonReader> {
     });
   }
 
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   void _go(int step) {
     setState(() => _step = step);
     // The result is not a place to come back to.
     if (step <= _quizStep) _progress.visit(_lesson.id, step);
-    final position = Scrollable.maybeOf(context)?.position;
-    if (position != null && position.pixels > 0) position.jumpTo(0);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   int get _correct => _answers.entries
@@ -80,15 +83,20 @@ class _LessonReaderState extends ConsumerState<LessonReader> {
   Widget _content(AppStrings strings) {
     final uk = strings.uk;
     final sections = _lesson.sections.length;
-    if (_step == 0) return _Introduction(lesson: _lesson, strings: strings);
+    if (_step == 0) {
+      return LessonIntroduction(lesson: _lesson, strings: strings);
+    }
     if (_step <= sections) {
-      return _Theory(section: _lesson.sections[_step - 1], strings: strings);
+      return LessonTheory(
+        section: _lesson.sections[_step - 1],
+        strings: strings,
+      );
     }
     if (_step == sections + 1) {
-      return _Walkthrough(lesson: _lesson, strings: strings);
+      return LessonWalkthrough(lesson: _lesson, strings: strings);
     }
     if (_step == sections + 2) {
-      return _PracticeTask(
+      return PracticeTask(
         practice: _lesson.practice,
         strings: strings,
         onSolved: () => _progress.solvePractice(_lesson.id),
@@ -98,9 +106,9 @@ class _LessonReaderState extends ConsumerState<LessonReader> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Lead(strings.controlHint),
+          LessonLead(strings.controlHint),
           for (final item in _lesson.control)
-            _ControlQuestion(
+            ControlQuestion(
               question: item.question.of(ukrainian: uk),
               answer: item.answer.of(ukrainian: uk),
               strings: strings,
@@ -113,14 +121,15 @@ class _LessonReaderState extends ConsumerState<LessonReader> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final (index, question) in _lesson.quiz.indexed)
-            _Question(
+            TestQuestion(
+              number: index + 1,
               question: question,
               ukrainian: uk,
               answer: _answers[index],
               onAnswer: (answer) => setState(() => _answers[index] = answer),
             ),
           if (_answers.length < _lesson.quiz.length)
-            _Lead(strings.answerToFinish),
+            LessonLead(strings.answerToFinish),
         ],
       );
     }
@@ -133,14 +142,18 @@ class _LessonReaderState extends ConsumerState<LessonReader> {
     );
   }
 
-  String _stepName(AppStrings strings) {
+  (IconData, String) _stepName(AppStrings strings) {
     final sections = _lesson.sections.length;
-    if (_step == 0) return strings.stepGoals;
-    if (_step <= sections) return strings.stepTheory;
-    if (_step == sections + 1) return strings.stepExample;
-    if (_step == sections + 2) return strings.stepPractice;
-    if (_step == sections + 3) return strings.stepControl;
-    return _step == _quizStep ? strings.stepQuiz : strings.stepResult;
+    if (_step == 0) return (AppIcons.flag, strings.stepGoals);
+    if (_step <= sections) return (AppIcons.bookOpen, strings.stepTheory);
+    if (_step == sections + 1) return (AppIcons.route, strings.stepExample);
+    if (_step == sections + 2) return (AppIcons.target, strings.stepPractice);
+    if (_step == sections + 3) {
+      return (AppIcons.circleQuestionMark, strings.stepControl);
+    }
+    return _step == _quizStep
+        ? (AppIcons.clipboardCheck, strings.stepQuiz)
+        : (AppIcons.trophy, strings.stepResult);
   }
 
   @override
@@ -148,631 +161,163 @@ class _LessonReaderState extends ConsumerState<LessonReader> {
     final strings = ref.watch(stringsProvider);
     final finished = _step == _resultStep;
     final next = ref.watch(learningOverviewProvider).next;
-    final window = MediaQuery.sizeOf(context);
-    return Column(
+    final (icon, name) = _stepName(strings);
+    final position = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            '${strings.stepOf(_step + 1, _resultStep + 1)} · '
-            '${_stepName(strings)}',
-            style: context.text.labelMedium?.copyWith(
-              color: context.palette.muted,
-            ),
-          ),
-        ),
-        const SizedBox(height: GuardianSpace.sm),
-        AnimatedBar(
-          value: (_step + 1) / (_resultStep + 1),
-          color: context.palette.primary,
-        ),
-        const SizedBox(height: GuardianSpace.lg),
-        ConstrainedBox(
-          // Keeps the buttons in one place while short steps are turned.
-          constraints: BoxConstraints(
-            minHeight: window.width >= 700
-                ? math.min(400, window.height / 2)
-                : 0,
-          ),
-          child: SwitchReveal(
-            child: KeyedSubtree(key: ValueKey(_step), child: _content(strings)),
-          ),
-        ),
-        const SizedBox(height: GuardianSpace.lg),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: GuardianSpace.sm,
-          runSpacing: GuardianSpace.sm,
+        Row(
           children: [
-            if (finished)
-              OutlinedButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(strings.finishLesson),
-              )
-            else
-              OutlinedButton.icon(
-                onPressed: _step == 0 ? null : () => _go(_step - 1),
-                icon: const Icon(Icons.arrow_back_rounded, size: 19),
-                label: Text(strings.back),
+            Icon(icon, size: 16, color: context.palette.accent),
+            const SizedBox(width: GuardianSpace.sm),
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  '${strings.stepOf(_step + 1, _resultStep + 1)} · $name',
+                  style: context.text.labelMedium,
+                ),
               ),
-            if (!finished)
-              PrimaryButton(
-                label: _step == _quizStep ? strings.showResult : strings.next,
-                icon: _step == _quizStep
-                    ? Icons.check_rounded
-                    : Icons.arrow_forward_rounded,
-                onPressed: _step < _quizStep
-                    ? () => _go(_step + 1)
-                    : _answers.length == _lesson.quiz.length
-                    ? _finish
-                    : null,
-              )
-            else if (next != null && next.id != _lesson.id)
-              PrimaryButton(
-                label: strings.nextLesson,
-                icon: Icons.arrow_forward_rounded,
-                onPressed: () => Navigator.of(context).pop(next),
-              ),
+            ),
           ],
         ),
+        const SizedBox(height: GuardianSpace.md),
+        _StepBar(current: _step, count: _resultStep + 1),
       ],
     );
-  }
-}
-
-class _Lead extends StatelessWidget {
-  const _Lead(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
-    child: Text(
-      text,
-      style: context.text.bodyMedium?.copyWith(color: context.palette.muted),
-    ),
-  );
-}
-
-class _Body extends StatelessWidget {
-  const _Body(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: context.text.bodyLarge?.copyWith(fontSize: 15, height: 1.55),
-  );
-}
-
-class _Title extends StatelessWidget {
-  const _Title(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Semantics(
-      header: true,
-      child: Text(
-        text,
-        style: context.text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      ),
-    ),
-  );
-}
-
-class _IconLine extends StatelessWidget {
-  const _IconLine(this.icon, this.color, this.text);
-
-  final IconData icon;
-  final Color color;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final buttons = Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: GuardianSpace.sm,
+      runSpacing: GuardianSpace.sm,
       children: [
-        Icon(icon, size: 20, color: color),
-        const SizedBox(width: 10),
-        Expanded(child: _Body(text)),
-      ],
-    ),
-  );
-}
-
-class _Introduction extends StatelessWidget {
-  const _Introduction({required this.lesson, required this.strings});
-
-  final Lesson lesson;
-  final AppStrings strings;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _Body(lesson.summary.of(ukrainian: strings.uk)),
-      const SizedBox(height: GuardianSpace.lg),
-      _Title(strings.youWillLearn),
-      for (final goal in lesson.goals)
-        _IconLine(
-          Icons.flag_outlined,
-          context.palette.cyan,
-          goal.of(ukrainian: strings.uk),
-        ),
-      const SizedBox(height: GuardianSpace.sm),
-      _Title(strings.diagramTitle),
-      _Diagram([
-        for (final step in lesson.diagram) step.of(ukrainian: strings.uk),
-      ]),
-    ],
-  );
-}
-
-/// The stages of a subject as a chain, one under the other on a phone.
-class _Diagram extends StatelessWidget {
-  const _Diagram(this.steps);
-
-  final List<String> steps;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    Color color(int index) => Color.lerp(
-      palette.cyan,
-      palette.purple,
-      steps.length < 2 ? 0 : index / (steps.length - 1),
-    )!;
-    Widget node(int index) => Reveal(
-      order: index,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: color(index).withValues(alpha: 0.12),
-          border: Border.all(color: color(index).withValues(alpha: 0.6)),
-          borderRadius: BorderRadius.circular(GuardianRadius.small),
-        ),
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: '${index + 1}  ',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: palette.muted,
-                ),
-              ),
-              TextSpan(text: steps[index]),
-            ],
+        if (finished)
+          SecondaryButton(
+            label: strings.finishLesson,
+            onPressed: () => Navigator.of(context).pop(),
+          )
+        else
+          SecondaryButton(
+            label: strings.back,
+            icon: AppIcons.arrowLeft,
+            onPressed: _step == 0 ? null : () => _go(_step - 1),
           ),
-          style: context.text.bodyMedium,
-        ),
-      ),
+        if (!finished)
+          PrimaryButton(
+            label: _step == _quizStep ? strings.showResult : strings.next,
+            icon: _step == _quizStep ? AppIcons.check : AppIcons.arrowRight,
+            iconAtEnd: _step != _quizStep,
+            onPressed: _step < _quizStep
+                ? () => _go(_step + 1)
+                : _answers.length == _lesson.quiz.length
+                ? _finish
+                : null,
+          )
+        else if (next != null && next.id != _lesson.id)
+          PrimaryButton(
+            label: strings.nextLesson,
+            icon: AppIcons.arrowRight,
+            iconAtEnd: true,
+            onPressed: () => Navigator.of(context).pop(next),
+          ),
+      ],
     );
+    const side = GuardianSpace.xl;
     return LayoutBuilder(
-      builder: (context, constraints) => constraints.maxWidth < 520
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var index = 0; index < steps.length; index++) ...[
-                  if (index > 0)
-                    Icon(
-                      Icons.arrow_downward_rounded,
-                      size: 20,
-                      color: palette.muted,
-                    ),
-                  node(index),
-                ],
-              ],
-            )
-          : Wrap(
-              spacing: 6,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (var index = 0; index < steps.length; index++)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (index > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 20,
-                            color: palette.muted,
-                          ),
-                        ),
-                      Flexible(child: node(index)),
-                    ],
-                  ),
-              ],
-            ),
-    );
-  }
-}
-
-class _Theory extends StatelessWidget {
-  const _Theory({required this.section, required this.strings});
-
-  final LessonSection section;
-  final AppStrings strings;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _Title(section.title.of(ukrainian: strings.uk)),
-      _Body(section.text.of(ukrainian: strings.uk)),
-      if (section.example case final example?)
-        Padding(
-          padding: const EdgeInsets.only(top: GuardianSpace.lg),
-          child: NoticePanel(
-            icon: Icons.auto_stories_outlined,
-            color: context.palette.warning,
-            title: strings.fromLife,
-            message: example.of(ukrainian: strings.uk),
-          ),
-        ),
-    ],
-  );
-}
-
-class _Walkthrough extends StatelessWidget {
-  const _Walkthrough({required this.lesson, required this.strings});
-
-  final Lesson lesson;
-  final AppStrings strings;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Title(lesson.walkthrough.title.of(ukrainian: strings.uk)),
-        for (final (index, step) in lesson.walkthrough.steps.indexed)
-          Reveal(
-            order: index,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  CircleAvatar(
-                    radius: 14,
-                    backgroundColor: palette.primary.withValues(alpha: 0.18),
-                    child: Text(
-                      '${index + 1}',
-                      textScaler: TextScaler.noScaling,
-                      style: context.text.labelLarge,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: _Body(step.of(ukrainian: strings.uk))),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-enum _Mark { none, right, wrong, missed }
-
-/// An answer that can be chosen, and later shows whether it was right.
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.text,
-    required this.onTap,
-    this.selected = false,
-    this.icon,
-    this.mark = _Mark.none,
-    this.why,
-  });
-
-  final String text;
-  final VoidCallback? onTap;
-  final bool selected;
-  final IconData? icon;
-  final _Mark mark;
-  final String? why;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final color = switch (mark) {
-      _Mark.none => selected ? palette.primary : null,
-      _Mark.right => palette.success,
-      _Mark.wrong => palette.danger,
-      _Mark.missed => palette.warning,
-    };
-    return Padding(
-      padding: const EdgeInsets.only(bottom: GuardianSpace.sm),
-      child: Semantics(
-        selected: selected,
-        child: OutlinedButton(
-          onPressed: onTap,
-          style: OutlinedButton.styleFrom(
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            backgroundColor: color?.withValues(alpha: 0.08),
-            disabledForegroundColor: mark == _Mark.none
-                ? palette.muted
-                : palette.text,
-            side: BorderSide(color: color ?? palette.outline),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (icon != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Icon(icon, size: 20, color: color ?? palette.muted),
+      builder: (context, constraints) {
+        // The position and the buttons stay in place while the text scrolls,
+        // except on a phone on its side, which has no height for both.
+        final low = constraints.maxHeight < 360;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!low)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  side,
+                  GuardianSpace.lg,
+                  side,
+                  GuardianSpace.sm,
                 ),
-              Expanded(
+                child: position,
+              ),
+            Expanded(
+              // The key keeps an answer when the phone is turned.
+              key: const ValueKey('content'),
+              child: SingleChildScrollView(
+                controller: _scroll,
+                padding: const EdgeInsets.fromLTRB(
+                  side,
+                  GuardianSpace.md,
+                  side,
+                  side,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(text),
-                    if (why != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          why!,
-                          style: context.text.bodySmall?.copyWith(
-                            color: palette.muted,
-                          ),
-                        ),
+                    if (low) ...[
+                      position,
+                      const SizedBox(height: GuardianSpace.lg),
+                    ],
+                    SwitchReveal(
+                      key: const ValueKey('step'),
+                      child: KeyedSubtree(
+                        key: ValueKey(_step),
+                        child: _content(strings),
                       ),
+                    ),
+                    if (low) ...[
+                      const SizedBox(height: GuardianSpace.lg),
+                      buttons,
+                    ],
                   ],
                 ),
               ),
-              if (mark != _Mark.none)
-                Icon(
-                  switch (mark) {
-                    _Mark.right => Icons.check_rounded,
-                    _Mark.missed => Icons.priority_high_rounded,
-                    _ => Icons.close_rounded,
-                  },
-                  size: 20,
-                  color: color,
+            ),
+            if (!low) ...[
+              const Divider(),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: side,
+                  vertical: GuardianSpace.md,
                 ),
+                child: buttons,
+              ),
             ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One segment for every step, so that the length of the lesson is visible.
+class _StepBar extends StatelessWidget {
+  const _StepBar({required this.current, required this.count});
+
+  final int current;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      for (var step = 0; step < count; step++) ...[
+        if (step > 0) const SizedBox(width: 4),
+        Expanded(
+          child: AnimatedContainer(
+            duration: Motion.of(context, Motion.normal),
+            height: 4,
+            decoration: BoxDecoration(
+              color: step < current
+                  ? context.palette.accent.withValues(alpha: 0.55)
+                  : step == current
+                  ? context.palette.accent
+                  : context.palette.outlineStrong,
+              borderRadius: BorderRadius.circular(2),
+            ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PracticeTask extends StatefulWidget {
-  const _PracticeTask({
-    required this.practice,
-    required this.strings,
-    required this.onSolved,
-  });
-
-  final Practice practice;
-  final AppStrings strings;
-  final VoidCallback onSolved;
-
-  @override
-  State<_PracticeTask> createState() => _PracticeTaskState();
-}
-
-class _PracticeTaskState extends State<_PracticeTask> {
-  final _chosen = <int>{};
-  bool _checked = false;
-
-  bool get _solved => setEquals(_chosen, widget.practice.solution);
-
-  void _choose(int index) => setState(() {
-    if (widget.practice.isSingle) {
-      _chosen
-        ..clear()
-        ..add(index);
-    } else if (!_chosen.remove(index)) {
-      _chosen.add(index);
-    }
-  });
-
-  void _check() {
-    setState(() => _checked = true);
-    HapticFeedback.selectionClick();
-    if (_solved) widget.onSolved();
-  }
-
-  _Mark _mark(int index, PracticeOption option) {
-    if (!_checked) return _Mark.none;
-    if (_chosen.contains(index)) {
-      return option.correct ? _Mark.right : _Mark.wrong;
-    }
-    return option.correct ? _Mark.missed : _Mark.none;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = widget.strings;
-    final practice = widget.practice;
-    final palette = context.palette;
-    final uk = strings.uk;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Title(practice.prompt.of(ukrainian: uk)),
-        _Lead(practice.isSingle ? strings.chooseOne : strings.chooseSeveral),
-        if (practice.artifact case final artifact?)
-          Container(
-            margin: const EdgeInsets.only(bottom: GuardianSpace.md),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: palette.surfaceHigh,
-              border: Border.all(color: palette.outline),
-              borderRadius: BorderRadius.circular(GuardianRadius.small),
-            ),
-            child: Text(
-              artifact.of(ukrainian: uk),
-              style: context.text.bodyMedium?.copyWith(
-                fontFamily: 'monospace',
-                fontFamilyFallback: const ['Consolas', 'Courier New'],
-                height: 1.5,
-              ),
-            ),
-          ),
-        for (final (index, option) in practice.options.indexed)
-          _Choice(
-            text: option.text.of(ukrainian: uk),
-            selected: _chosen.contains(index),
-            icon: switch ((practice.isSingle, _chosen.contains(index))) {
-              (true, true) => Icons.radio_button_checked_rounded,
-              (true, false) => Icons.radio_button_off_rounded,
-              (false, true) => Icons.check_box_rounded,
-              (false, false) => Icons.check_box_outline_blank_rounded,
-            },
-            mark: _mark(index, option),
-            why: _checked ? option.why.of(ukrainian: uk) : null,
-            onTap: _checked ? null : () => _choose(index),
-          ),
-        const SizedBox(height: GuardianSpace.sm),
-        if (!_checked)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: _chosen.isEmpty ? null : _check,
-              icon: const Icon(Icons.fact_check_outlined, size: 19),
-              label: Text(strings.checkAnswer),
-            ),
-          )
-        else
-          Reveal(
-            scale: 0.95,
-            child: NoticePanel(
-              icon: _solved
-                  ? Icons.verified_outlined
-                  : Icons.lightbulb_outline_rounded,
-              color: _solved ? palette.success : palette.warning,
-              message: _solved ? strings.practiceRight : strings.practiceWrong,
-              action: _solved
-                  ? null
-                  : TextButton(
-                      onPressed: () => setState(() {
-                        _chosen.clear();
-                        _checked = false;
-                      }),
-                      child: Text(strings.retry),
-                    ),
-            ),
-          ),
       ],
-    );
-  }
-}
-
-class _ControlQuestion extends StatefulWidget {
-  const _ControlQuestion({
-    required this.question,
-    required this.answer,
-    required this.strings,
-  });
-
-  final String question;
-  final String answer;
-  final AppStrings strings;
-
-  @override
-  State<_ControlQuestion> createState() => _ControlQuestionState();
-}
-
-class _ControlQuestionState extends State<_ControlQuestion> {
-  bool _open = false;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
-    child: SurfaceCard(
-      padding: const EdgeInsets.all(GuardianSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.question,
-            style: context.text.bodyLarge?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: GuardianSpace.sm),
-          SwitchReveal(
-            child: _open
-                ? _Body(widget.answer)
-                : TextButton.icon(
-                    onPressed: () => setState(() => _open = true),
-                    icon: const Icon(Icons.visibility_outlined, size: 19),
-                    label: Text(widget.strings.showAnswer),
-                  ),
-          ),
-        ],
-      ),
-    ),
+    ],
   );
-}
-
-class _Question extends StatelessWidget {
-  const _Question({
-    required this.question,
-    required this.ukrainian,
-    required this.answer,
-    required this.onAnswer,
-  });
-
-  final QuizQuestion question;
-  final bool ukrainian;
-  final int? answer;
-  final ValueChanged<int> onAnswer;
-
-  @override
-  Widget build(BuildContext context) {
-    final answered = answer != null;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            question.question.of(ukrainian: ukrainian),
-            style: context.text.bodyLarge?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 10),
-          for (final (index, option) in question.options.indexed)
-            _Choice(
-              text: option.of(ukrainian: ukrainian),
-              mark: !answered
-                  ? _Mark.none
-                  : index == question.answer
-                  ? _Mark.right
-                  : index == answer
-                  ? _Mark.wrong
-                  : _Mark.none,
-              onTap: answered ? null : () => onAnswer(index),
-            ),
-          SwitchReveal(
-            child: answered
-                ? _Lead(question.why.of(ukrainian: ukrainian))
-                : const SizedBox(width: double.infinity),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _Result extends ConsumerWidget {
@@ -792,7 +337,6 @@ class _Result extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = context.palette;
     final passed = LessonProgress.passes(result);
     final progress = ref.watch(learningProgressProvider)[lesson.id];
     final best = progress?.best;
@@ -800,22 +344,19 @@ class _Result extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Reveal(
-          scale: 0.9,
           child: Column(
             children: [
               ShieldEmblem(
                 state: passed ? ShieldState.safe : ShieldState.warning,
-                size: 104,
+                size: 84,
               ),
-              const SizedBox(height: GuardianSpace.sm),
+              const SizedBox(height: GuardianSpace.md),
               Text(
                 passed ? strings.lessonDone : strings.lessonNotPassed,
                 textAlign: TextAlign.center,
-                style: context.text.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: context.text.headlineSmall,
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: GuardianSpace.xs),
               Text(
                 strings.quizResult(result.correct, result.total),
                 textAlign: TextAlign.center,
@@ -824,36 +365,34 @@ class _Result extends ConsumerWidget {
               if (best != null && (progress?.attempts ?? 0) > 1)
                 Text(
                   '${strings.bestResult}: ${best.correct}/${best.total}',
-                  style: context.text.bodyMedium?.copyWith(
-                    color: palette.muted,
-                  ),
+                  style: context.text.bodySmall,
                 ),
             ],
           ),
         ),
-        const SizedBox(height: GuardianSpace.lg),
+        const SizedBox(height: GuardianSpace.xl),
         if (notSynced)
           Padding(
-            padding: const EdgeInsets.only(bottom: GuardianSpace.md),
-            child: NoticePanel(
-              icon: Icons.cloud_off_rounded,
-              color: palette.warning,
+            padding: const EdgeInsets.only(bottom: GuardianSpace.lg),
+            child: NotificationCard(
+              icon: AppIcons.cloudOff,
+              tone: Tone.warning,
               message: strings.progressNotSynced,
             ),
           ),
-        if (!passed) _Lead(strings.lessonNotPassedText),
-        _Title(strings.rememberThis),
+        if (!passed) LessonLead(strings.lessonNotPassedText),
+        LessonHeading(strings.rememberThis),
         for (final item in lesson.takeaways)
-          _IconLine(
-            Icons.bookmark_added_outlined,
-            palette.success,
-            item.of(ukrainian: strings.uk),
+          LessonPoint(
+            icon: AppIcons.circleCheck,
+            tone: Tone.success,
+            text: item.of(ukrainian: strings.uk),
           ),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             onPressed: onRepeat,
-            icon: const Icon(Icons.replay_rounded, size: 19),
+            icon: const Icon(AppIcons.rotateCcw),
             label: Text(strings.repeatQuiz),
           ),
         ),
