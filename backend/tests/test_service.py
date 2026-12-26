@@ -192,7 +192,8 @@ def test_limiter_memory_is_bounded():
 def test_docs_page_can_load_its_assets(client):
     response = client.get("/docs")
     assert response.status_code == 200
-    assert "https://cdn.jsdelivr.net" in response.headers["content-security-policy"]
+    policy = dict(rule.split(" ", 1) for rule in response.headers["content-security-policy"].split("; "))
+    assert policy["script-src"] == policy["style-src"] == "'unsafe-inline' https://cdn.jsdelivr.net"
     assert "default-src 'none'" in client.get("/health").headers["content-security-policy"]
 
 

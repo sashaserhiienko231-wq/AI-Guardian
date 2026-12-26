@@ -288,7 +288,7 @@ def test_a_link_in_the_subject_is_checked():
 def test_an_address_without_a_scheme_in_a_qr_code_is_checked(content):
     result = analyze_qr_offline(content)
     assert "BRAND_IMPERSONATION" in codes(result)
-    assert result["target"].endswith("paypa1-secure.com")
+    assert result["target"].removeprefix("www.") == "paypa1-secure.com"
 
 
 @pytest.mark.parametrize("content", [

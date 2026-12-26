@@ -159,7 +159,9 @@ def test_the_reason_of_the_main_model_is_reported_when_both_fail(client, google)
 
 def test_another_model_does_not_hide_a_wrong_key(client, google):
     google.failures = [(401, {})]
-    assert ask(client).json()["code"] == "invalid_key" and len(google.requests) == 1
+    answer = ask(client).json()
+    assert answer["code"] == "invalid_key" and len(google.requests) == 1
+    assert answer["detail"] == "Gemini rejected the configured API key"
 
 
 @pytest.mark.parametrize(("error", "code"), [
@@ -167,7 +169,8 @@ def test_another_model_does_not_hide_a_wrong_key(client, google):
 ])
 def test_network_errors_are_told_apart(client, google, error, code):
     google.failures = [(0, error)] * 2
-    assert ask(client).json()["code"] == code
+    answer = ask(client).json()
+    assert answer["code"] == code and "slow" not in str(answer) and "offline" not in str(answer)
 
 
 def test_an_empty_answer_is_an_error(client, google):
