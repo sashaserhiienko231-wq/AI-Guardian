@@ -29,11 +29,12 @@ Neither engine opens the link. Redirects are recognised in the text only.
 
 - `lib/services`: engine, history, API client, QR pictures, passwords, leaks, mail
   results, lessons, processes. No user interface.
-- `lib/app`: design system, animations, texts, navigation, state (Riverpod).
-- `lib/screens`: one file for each screen.
+- `lib/design`: colours, texts, controls, cards, charts; see [Design system](DESIGN_SYSTEM.md).
+- `lib/app`: texts, navigation, notifications, state (Riverpod).
+- `lib/screens`: one file for each screen, and one for each of its larger parts.
 - History: `history.json` in the application folder, written atomically.
 - Token: DPAPI on Windows, Android Keystore on Android.
-- Windows runner in C++: list of processes and pictures from the clipboard.
+- Windows runner in C++: list of processes, pictures from the clipboard, colour of the title bar.
 
 ## Server
 

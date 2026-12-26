@@ -157,10 +157,8 @@ void main() {
     await start(tester);
     await tapVisible(tester, row(ProtectionSource.blocklist));
     expect(find.textContaining('147\u00a0678'), findsOneWidget);
-    expect(
-      find.textContaining('CERT Polska: 129\u00a0882, оновлено 20'),
-      findsOneWidget,
-    );
+    expect(find.text('CERT Polska'), findsOneWidget);
+    expect(find.textContaining('129\u00a0882, оновлено 20'), findsOneWidget);
     expect(
       find.textContaining(RegExp('застарів; джерело не відповідає')),
       findsOneWidget,

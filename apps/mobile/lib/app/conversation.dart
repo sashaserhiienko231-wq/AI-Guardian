@@ -10,6 +10,7 @@ class ChatMessage {
       generated = false,
       truncated = false,
       steps = const [],
+      elapsed = null,
       error = null;
 
   const ChatMessage.answer(
@@ -18,6 +19,7 @@ class ChatMessage {
     required this.generated,
     this.truncated = false,
     this.steps = const [],
+    this.elapsed,
   }) : fromUser = false,
        error = null;
 
@@ -27,6 +29,7 @@ class ChatMessage {
       provider = '',
       generated = false,
       truncated = false,
+      elapsed = null,
       steps = const [];
 
   final String text;
@@ -39,6 +42,9 @@ class ChatMessage {
 
   /// What the model wants back unchanged with the next question.
   final List<dynamic> steps;
+
+  /// From the question to the answer. Prepared answers have none.
+  final Duration? elapsed;
   final Object? error;
 }
 
@@ -95,6 +101,7 @@ class ConversationController extends Notifier<Conversation> {
     final generation = ++_generation;
     _show(messages, waiting: true);
     ChatMessage answer;
+    final watch = Stopwatch()..start();
     try {
       final reply = await api.post('/api/v1/assistant/chat', {
         'message': text,
@@ -125,6 +132,7 @@ class ConversationController extends Notifier<Conversation> {
           final List<dynamic> steps => steps,
           _ => const [],
         },
+        elapsed: watch.elapsed,
       );
     } on Exception catch (error) {
       answer = ChatMessage.failure(text, error);

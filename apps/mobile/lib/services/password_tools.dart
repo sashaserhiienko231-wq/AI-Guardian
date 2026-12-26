@@ -545,7 +545,7 @@ abstract final class PasswordGenerator {
   static const _lower = 'abcdefghijkmnpqrstuvwxyz';
   static const _upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   static const _digits = '23456789';
-  static const _symbols = '!#%&*+-=?@_';
+  static const symbols = '!#%&*+-=?@_';
 
   static String generate({
     required int length,
@@ -553,7 +553,12 @@ abstract final class PasswordGenerator {
     Random? random,
   }) {
     final source = random ?? Random.secure();
-    final sets = [_lower, _upper, _digits, if (symbols) _symbols];
+    final sets = [
+      _lower,
+      _upper,
+      _digits,
+      if (symbols) PasswordGenerator.symbols,
+    ];
     final all = sets.join();
     String pick(String characters) =>
         characters[source.nextInt(characters.length)];

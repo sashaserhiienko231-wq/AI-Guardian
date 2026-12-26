@@ -933,18 +933,15 @@ void main() {
       final app = await TestApp.create();
       await app.pump(tester);
       for (var i = 0; i < 2; i++) {
-        final box = tester.widget<DecoratedBox>(
-          find
-              .descendant(
-                of: find.byType(AppBackdrop),
-                matching: find.byType(DecoratedBox),
-              )
-              .first,
-        );
-        final colors = (box.decoration as BoxDecoration).gradient!.colors;
-        expect(colors.every((color) => color.a == 1), isTrue);
+        // Everything is drawn on the canvas, the page on its own surface.
+        final palette = tester.element(find.byType(PageHeading)).palette;
+        for (final color in [palette.canvas, palette.background]) {
+          expect(color.a, 1);
+        }
+        final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+        expect((scaffold.backgroundColor ?? palette.background).a, 1);
         await open(tester, 'Налаштування');
-        await tester.tap(find.byType(SwitchListTile).first);
+        await tester.tap(find.byType(Switch).first);
         await tester.pumpAndSettle();
       }
     });
@@ -959,7 +956,7 @@ void main() {
       Brightness brightness() =>
           Theme.of(tester.element(find.byType(PageHeading))).brightness;
       expect(brightness(), Brightness.dark);
-      await tester.tap(find.byType(SwitchListTile).first);
+      await tester.tap(find.byType(Switch).first);
       await tester.pumpAndSettle();
       expect(brightness(), Brightness.light);
 
@@ -1146,7 +1143,7 @@ void main() {
           }
 
           // The settings are open: the change applies without a restart.
-          await tapVisible(tester, find.byType(SwitchListTile).first);
+          await tapVisible(tester, find.byType(Switch).first);
           expectReadable(other, 'after the change');
           await tester.tap(find.widgetWithText(NavigationDestination, 'Огляд'));
           await tester.pumpAndSettle();
@@ -1263,7 +1260,7 @@ void main() {
       await app.pump(tester, size: const Size(873, 700));
       await tester.tap(find.byTooltip('AI-помічник'));
       await tester.pumpAndSettle();
-      final icon = find.byIcon(Icons.arrow_upward_rounded);
+      final icon = find.byIcon(AppIcons.arrowUp);
       expect(IconTheme.of(tester.element(icon)).color, Colors.white);
     });
 

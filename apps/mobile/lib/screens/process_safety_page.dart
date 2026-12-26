@@ -3,12 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/design_system.dart';
-import '../app/emblem.dart';
-import '../app/motion.dart';
 import '../app/providers.dart';
 import '../app/strings.dart';
 import '../services/process_scanner.dart';
-import 'scanner_pages.dart';
+import 'process_table.dart';
 import 'shared_widgets.dart';
 
 class ProcessSafetyPage extends ConsumerStatefulWidget {
@@ -49,171 +47,204 @@ class _ProcessSafetyPageState extends ConsumerState<ProcessSafetyPage> {
   @override
   Widget build(BuildContext context) {
     final strings = ref.watch(stringsProvider);
-    final palette = context.palette;
     final report = _report;
     if (!ProcessScanner.isSupported) {
       return PageScaffold(
         title: strings.processSafety,
         subtitle: strings.processSubtitle,
-        child: SurfaceCard(
+        child: SecurityCard(
           child: EmptyState(
-            icon: Icons.desktop_windows_outlined,
+            icon: AppIcons.monitor,
             title: strings.platformUnavailable,
             message: strings.platformUnavailableText,
           ),
         ),
       );
     }
-    final (state, title, text) = _busy
-        ? (ShieldState.scanning, strings.checkProcesses, strings.loading)
-        : report == null
-        ? (ShieldState.idle, strings.processIdle, strings.processIdleText)
-        : report.findings.isEmpty
-        ? (ShieldState.safe, strings.processClean, strings.processCleanText)
-        : (
-            ShieldState.warning,
-            strings.processesFound(report.findings.length),
-            strings.processReviewAdvice,
-          );
     return PageScaffold(
       title: strings.processSafety,
       subtitle: strings.processSubtitle,
-      maxWidth: 960,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SurfaceCard(
-            accent: report == null || _busy
-                ? null
-                : report.findings.isEmpty
-                ? palette.success
-                : palette.warning,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    ShieldEmblem(state: state, size: 112),
-                    const SizedBox(width: GuardianSpace.md),
-                    Expanded(
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: context.text.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: GuardianSpace.xs),
-                            Text(
-                              text,
-                              style: context.text.bodyMedium?.copyWith(
-                                color: palette.muted,
-                              ),
-                            ),
-                            if (report != null && !_busy)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                  strings.processTotals(
-                                    report.checked,
-                                    report.unreadable,
-                                  ),
-                                  style: context.text.bodySmall?.copyWith(
-                                    color: palette.muted,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: GuardianSpace.md),
-                PrimaryButton(
-                  label: strings.runProcessCheck,
-                  icon: Icons.play_arrow_rounded,
-                  busy: _busy,
-                  onPressed: _scan,
-                ),
-                const SizedBox(height: 12),
-                PrivacyNote(strings.processDisclosure),
+          _Summary(
+            report: report,
+            busy: _busy,
+            strings: strings,
+            onScan: _scan,
+          ),
+          const SizedBox(height: GuardianSpace.lg),
+          if (_failed)
+            ErrorState(
+              message: strings.processReadError,
+              retryLabel: strings.retry,
+              onRetry: _scan,
+            )
+          else if (_busy && report == null)
+            LoadingState(label: strings.loading, count: 4, height: 48)
+          else if (report != null)
+            Reveal(
+              child: ProcessTable(
+                processes: report.processes,
+                strings: strings,
+              ),
+            )
+          else
+            WhatIsChecked(
+              strings: strings,
+              texts: [
+                for (final reason in ProcessReason.values)
+                  strings.processReason(reason),
+              ],
+              icons: const [
+                AppIcons.folderOpen,
+                AppIcons.appWindow,
+                AppIcons.fileWarning,
               ],
             ),
-          ),
-          if (_failed)
-            Padding(
-              padding: const EdgeInsets.only(top: 20),
-              child: ErrorPanel(
-                message: strings.processReadError,
-                retryLabel: strings.retry,
-                onRetry: _scan,
-              ),
-            ),
-          if (report != null && !_busy)
-            for (final (index, finding) in report.findings.indexed)
-              Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: Reveal(
-                  key: ValueKey('${finding.processId}${finding.path}'),
-                  order: index,
-                  child: _FindingCard(finding: finding, strings: strings),
-                ),
-              ),
         ],
       ),
     );
   }
 }
 
-class _FindingCard extends StatelessWidget {
-  const _FindingCard({required this.finding, required this.strings});
+/// The answer in words and the three numbers behind it.
+class _Summary extends StatelessWidget {
+  const _Summary({
+    required this.report,
+    required this.busy,
+    required this.strings,
+    required this.onScan,
+  });
 
-  final ProcessFinding finding;
+  final ProcessScanReport? report;
+  final bool busy;
   final AppStrings strings;
+  final VoidCallback onScan;
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    return SurfaceCard(
-      padding: const EdgeInsets.all(GuardianSpace.md),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final report = this.report;
+    final suspicious = report?.suspicious.length ?? 0;
+    final (state, title, text) = busy
+        ? (ShieldState.scanning, strings.checkProcesses, strings.loading)
+        : report == null
+        ? (ShieldState.idle, strings.processIdle, strings.processIdleText)
+        : suspicious == 0
+        ? (ShieldState.safe, strings.processClean, strings.processCleanText)
+        : (
+            ShieldState.warning,
+            strings.processesFound(suspicious),
+            strings.processReviewAdvice,
+          );
+    final button = PrimaryButton(
+      label: report == null ? strings.checkProcesses : strings.repeatCheck,
+      icon: report == null ? AppIcons.scanSearch : AppIcons.refreshCw,
+      busy: busy,
+      onPressed: onScan,
+    );
+    return SecurityCard(
+      padding: EdgeInsets.zero,
+      tone: report == null || busy
+          ? null
+          : suspicious == 0
+          ? Tone.success
+          : Tone.warning,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          IconTile(Icons.memory_outlined, color: palette.warning),
-          const SizedBox(width: GuardianSpace.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          Padding(
+            padding: const EdgeInsets.all(GuardianSpace.xl),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final words = Row(
+                  children: [
+                    ShieldEmblem(state: state, size: 76),
+                    const SizedBox(width: GuardianSpace.xl),
+                    Expanded(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title, style: context.text.headlineSmall),
+                            const SizedBox(height: GuardianSpace.xs),
+                            Text(
+                              text,
+                              style: context.text.bodyMedium?.copyWith(
+                                color: context.palette.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+                if (constraints.maxWidth < 640) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      words,
+                      const SizedBox(height: GuardianSpace.lg),
+                      button,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: words),
+                    const SizedBox(width: GuardianSpace.xl),
+                    button,
+                  ],
+                );
+              },
+            ),
+          ),
+          if (report != null) ...[
+            const Divider(),
+            CellGrid(
+              minimumWidth: 200,
+              maximumColumns: 3,
               children: [
-                Text(
-                  '${finding.name} · PID ${finding.processId}',
-                  style: context.text.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                MetricCard(
+                  icon: AppIcons.cpu,
+                  label: strings.processesChecked,
+                  value: report.checked,
                 ),
-                const SizedBox(height: 2),
-                SelectableText(
-                  finding.path,
-                  style: context.text.bodySmall?.copyWith(color: palette.muted),
+                MetricCard(
+                  icon: AppIcons.shieldAlert,
+                  label: strings.processesSuspicious,
+                  value: suspicious,
+                  tone: suspicious == 0 ? Tone.success : Tone.warning,
                 ),
-                const SizedBox(height: GuardianSpace.sm),
-                for (final reason in finding.reasons)
-                  Text(
-                    strings.processReason(reason),
-                    style: context.text.bodyMedium,
+                MetricCard(
+                  icon: AppIcons.eyeOff,
+                  label: strings.processesHidden,
+                  value: report.unreadable,
+                ),
+              ],
+            ),
+          ],
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: GuardianSpace.xl,
+              vertical: GuardianSpace.md,
+            ),
+            child: Row(
+              children: [
+                Expanded(child: PrivacyNote(strings.processDisclosure)),
+                if (report != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: GuardianSpace.lg),
+                    child: Text(
+                      strings.updatedAt(report.finishedAt),
+                      style: context.text.labelSmall,
+                    ),
                   ),
               ],
             ),
-          ),
-          IconButton(
-            tooltip: strings.copyPath,
-            onPressed: () => copyText(context, finding.path, strings.copied),
-            icon: const Icon(Icons.copy_rounded, size: 19),
           ),
         ],
       ),

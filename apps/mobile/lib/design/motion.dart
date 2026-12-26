@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 /// Durations and helpers that respect the "reduce motion" preference.
 abstract final class Motion {
-  static const fast = Duration(milliseconds: 160);
-  static const normal = Duration(milliseconds: 280);
-  static const slow = Duration(milliseconds: 700);
+  static const fast = Duration(milliseconds: 130);
+  static const normal = Duration(milliseconds: 220);
+  static const slow = Duration(milliseconds: 650);
   static const curve = Curves.easeOutCubic;
 
   static bool reduced(BuildContext context) =>
@@ -16,34 +16,25 @@ abstract final class Motion {
 
 /// Fades and lifts its child into place once, optionally after a delay.
 class Reveal extends StatefulWidget {
-  const Reveal({
-    super.key,
-    required this.child,
-    this.order = 0,
-    this.offset = 14,
-    this.scale = 1,
-  });
+  const Reveal({super.key, required this.child, this.order = 0});
 
   final Widget child;
 
   /// Position in a group; later items start a little later.
   final int order;
-  final double offset;
-
-  /// Starting scale, for elements that should grow into place.
-  final double scale;
 
   @override
   State<Reveal> createState() => _RevealState();
 }
 
 class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
-  static const _step = Duration(milliseconds: 45);
+  static const _step = Duration(milliseconds: 35);
+  static const _distance = 8.0;
 
-  late final Duration _delay = _step * widget.order.clamp(0, 10);
+  late final Duration _delay = _step * widget.order.clamp(0, 8);
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: _delay + const Duration(milliseconds: 380),
+    duration: _delay + const Duration(milliseconds: 260),
   );
   late final Animation<double> _animation = CurvedAnimation(
     parent: _controller,
@@ -76,18 +67,10 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
     child: AnimatedBuilder(
       animation: _animation,
       child: widget.child,
-      builder: (context, child) {
-        final remaining = 1 - _animation.value;
-        return Transform.translate(
-          offset: Offset(0, widget.offset * remaining),
-          child: widget.scale == 1
-              ? child
-              : Transform.scale(
-                  scale: 1 - (1 - widget.scale) * remaining,
-                  child: child,
-                ),
-        );
-      },
+      builder: (context, child) => Transform.translate(
+        offset: Offset(0, _distance * (1 - _animation.value)),
+        child: child,
+      ),
     ),
   );
 }
@@ -116,8 +99,8 @@ class _PressScaleState extends State<PressScale> {
     onPointerUp: (_) => _set(false),
     onPointerCancel: (_) => _set(false),
     child: AnimatedScale(
-      scale: _pressed ? 0.97 : 1,
-      duration: Motion.of(context, const Duration(milliseconds: 110)),
+      scale: _pressed ? 0.98 : 1,
+      duration: Motion.of(context, const Duration(milliseconds: 90)),
       curve: Curves.easeOut,
       child: widget.child,
     ),
@@ -126,35 +109,40 @@ class _PressScaleState extends State<PressScale> {
 
 /// A whole number that counts to its new value.
 class AnimatedCount extends StatelessWidget {
-  const AnimatedCount(this.value, {super.key, this.style, this.suffix = ''});
+  const AnimatedCount(this.value, {super.key, this.style, this.format});
 
   final int value;
   final TextStyle? style;
-  final String suffix;
+
+  /// How the number is written, for example with spaces between thousands.
+  final String Function(int value)? format;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: value.toDouble()),
-    duration: Motion.of(context, Motion.slow),
-    curve: Motion.curve,
-    builder: (context, current, _) => Text(
-      '${current.round()}$suffix',
-      maxLines: 1,
-      semanticsLabel: '$value$suffix',
-      style: (style ?? const TextStyle()).copyWith(
-        fontFeatures: const [FontFeature.tabularFigures()],
+  Widget build(BuildContext context) {
+    final write = format ?? (value) => '$value';
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: value.toDouble()),
+      duration: Motion.of(context, Motion.slow),
+      curve: Motion.curve,
+      builder: (context, current, _) => Text(
+        write(current.round()),
+        maxLines: 1,
+        semanticsLabel: write(value),
+        style: (style ?? const TextStyle()).copyWith(
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// A bar that moves to its new value.
+/// A bar that moves to its new value between 0 and 1.
 class AnimatedBar extends StatelessWidget {
   const AnimatedBar({
     super.key,
     required this.value,
     required this.color,
-    this.height = 8,
+    this.height = 6,
   });
 
   final double value;
@@ -170,7 +158,7 @@ class AnimatedBar extends StatelessWidget {
       value: current,
       minHeight: height,
       color: color,
-      backgroundColor: color.withValues(alpha: 0.14),
+      backgroundColor: color.withValues(alpha: 0.16),
       borderRadius: BorderRadius.circular(height),
     ),
   );
@@ -192,7 +180,8 @@ class SwitchReveal extends StatelessWidget {
       switchInCurve: Motion.curve,
       switchOutCurve: Curves.easeIn,
       layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topCenter,
+        // The child is as wide as it would be without the animation.
+        fit: StackFit.passthrough,
         children: [
           for (final child in previous)
             Positioned(

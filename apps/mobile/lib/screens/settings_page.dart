@@ -1,520 +1,219 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../app/app_shell.dart';
 import '../app/design_system.dart';
 import '../app/providers.dart';
 import '../app/strings.dart';
-import '../services/api_client.dart';
 import 'gemini_card.dart';
-import 'shared_widgets.dart';
+import 'server_card.dart';
+import 'settings_sections.dart';
 
-class SettingsPage extends ConsumerWidget {
-  const SettingsPage({super.key});
+/// The sections in the order of the page. A name is also what an address such
+/// as `/settings?part=server` opens.
+enum SettingsPart {
+  appearance(AppIcons.palette),
+  language(AppIcons.languages),
+  server(AppIcons.server),
+  gemini(AppIcons.sparkles),
+  gmail(AppIcons.mail),
+  privacy(AppIcons.lock),
+  notifications(AppIcons.bell),
+  storage(AppIcons.hardDrive),
+  about(AppIcons.info);
+
+  const SettingsPart(this.icon);
+
+  final IconData icon;
+
+  String title(AppStrings strings) => switch (this) {
+    appearance => strings.appearance,
+    language => strings.language,
+    server => strings.server,
+    gemini => strings.geminiTitle,
+    gmail => 'Gmail',
+    notifications => strings.notifications,
+    storage => strings.localStorage,
+    privacy => strings.privacy,
+    about => strings.aboutTitle,
+  };
+}
+
+class SettingsPage extends ConsumerStatefulWidget {
+  const SettingsPage({super.key, this.part});
+
+  /// The section to show first.
+  final SettingsPart? part;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final strings = ref.watch(stringsProvider);
-    const gap = SizedBox(height: 20);
-    return PageScaffold(
-      title: strings.settings,
-      subtitle: strings.settingsSubtitle,
-      child: SplitLayout(
-        main: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _AppearanceCard(strings: strings),
-            gap,
-            _HistoryCard(strings: strings),
-          ],
-        ),
-        side: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _ServerCard(strings: strings),
-            gap,
-            GeminiCard(strings: strings),
-            gap,
-            _AboutCard(strings: strings),
-          ],
-        ),
-      ),
-    );
+  ConsumerState<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends ConsumerState<SettingsPage> {
+  final _scroll = ScrollController();
+  // Keeps typed text when the window becomes narrow or wide.
+  final _content = GlobalKey();
+  final _sections = {for (final part in SettingsPart.values) part: GlobalKey()};
+  SettingsPart _current = SettingsPart.appearance;
+  bool _jumping = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_follow);
+    _showRequested();
   }
-}
-
-class _AppearanceCard extends ConsumerWidget {
-  const _AppearanceCard({required this.strings});
-
-  final AppStrings strings;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SurfaceCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeading(strings.appearance),
-        const SizedBox(height: GuardianSpace.sm),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(strings.darkTheme),
-          value: ref.watch(darkThemeProvider),
-          onChanged: ref.read(darkThemeProvider.notifier).set,
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(strings.reduceMotion),
-          subtitle: Text(strings.reduceMotionText),
-          value: ref.watch(reduceMotionProvider),
-          onChanged: ref.read(reduceMotionProvider.notifier).set,
-        ),
-        const SizedBox(height: GuardianSpace.sm),
-        Text(strings.language, style: context.text.bodyLarge),
-        const SizedBox(height: GuardianSpace.sm),
-        SegmentedButton<bool>(
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment(value: true, label: Text(strings.ukrainian)),
-            ButtonSegment(value: false, label: Text(strings.english)),
-          ],
-          selected: {strings.uk},
-          onSelectionChanged: (value) =>
-              ref.read(localeProvider.notifier).set(value.single),
-        ),
-      ],
-    ),
-  );
-}
-
-class _ServerCard extends ConsumerStatefulWidget {
-  const _ServerCard({required this.strings});
-
-  final AppStrings strings;
-
-  @override
-  ConsumerState<_ServerCard> createState() => _ServerCardState();
-}
-
-class _ServerCardState extends ConsumerState<_ServerCard> {
-  late final _address = TextEditingController(
-    text: ref.read(serverProvider).url,
-  );
-  late final _token = TextEditingController(
-    text: ref.read(serverProvider).token,
-  );
-  late final _key = TextEditingController(text: ref.read(deviceKeyProvider));
-  bool _hidden = true;
-  bool _busy = false;
-  String? _addressError;
-  String? _keyError;
-  ({String text, bool success})? _outcome;
+  void didUpdateWidget(SettingsPage old) {
+    super.didUpdateWidget(old);
+    if (widget.part != old.part) _showRequested();
+  }
 
   @override
   void dispose() {
-    _address.dispose();
-    _token.dispose();
-    _key.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  Future<void> _save() async {
-    final strings = widget.strings;
-    final url = ServerSettings.normalize(_address.text);
-    if (url == null || url.isEmpty) {
-      setState(() {
-        _addressError = strings.serverAddressInvalid;
-        _outcome = null;
-      });
-      return;
-    }
-    final key = _key.text.trim();
-    if (!DeviceKeyController.isUsable(key)) {
-      setState(() {
-        _keyError = strings.personalKeyInvalid;
-        _outcome = null;
-      });
-      return;
-    }
-    _address.text = url;
-    setState(() {
-      _busy = true;
-      _addressError = _keyError = null;
-      _outcome = null;
-    });
-    if (key != ref.read(deviceKeyProvider)) {
-      try {
-        await ref.read(deviceKeyProvider.notifier).save(key);
-      } on PlatformException {
-        if (!mounted) return;
-        setState(() {
-          _busy = false;
-          _keyError = strings.personalKeyNotStored;
-        });
-        return;
-      }
-    }
-    final stored = await ref
-        .read(serverProvider.notifier)
-        .save(ServerSettings(url: url, token: _token.text.trim()));
-    if (!mounted) return;
-    String text;
-    var success = false;
-    try {
-      await checkServer(ref.read(apiProvider));
-      success = true;
-      text = stored ? strings.serverSaved : strings.tokenNotStored;
-    } on DioException catch (error) {
-      text = friendlyApiError(error, strings);
-    } on FormatException catch (error) {
-      text = friendlyApiError(error, strings);
-    }
-    if (!mounted) return;
-    ref.invalidate(serverStatusProvider);
-    setState(() {
-      _busy = false;
-      _outcome = (text: text, success: success);
+  void _showRequested() {
+    final part = widget.part;
+    if (part == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _show(part);
     });
   }
 
-  Future<void> _disconnect() async {
-    await ref.read(serverProvider.notifier).save(const ServerSettings());
-    if (!mounted) return;
-    _address.clear();
-    _token.clear();
-    setState(() {
-      _addressError = null;
-      _outcome = null;
-    });
+  Future<void> _show(SettingsPart part) async {
+    final section = _sections[part]!.currentContext;
+    if (section == null) return;
+    setState(() => _current = part);
+    _jumping = true;
+    await Scrollable.ensureVisible(
+      section,
+      duration: Motion.of(context, Motion.slow),
+      curve: Motion.curve,
+    );
+    _jumping = false;
+  }
+
+  /// Marks the section that is read now.
+  void _follow() {
+    if (_jumping || !_scroll.hasClients) return;
+    final position = _scroll.position;
+    var current = SettingsPart.values.first;
+    for (final MapEntry(key: part, value: key) in _sections.entries) {
+      final section = key.currentContext?.findRenderObject();
+      if (section == null) continue;
+      final top = RenderAbstractViewport.of(
+        section,
+      ).getOffsetToReveal(section, 0).offset;
+      if (top <= position.pixels + 80) current = part;
+    }
+    if (position.pixels >= position.maxScrollExtent) {
+      current = SettingsPart.values.last;
+    }
+    if (current != _current) setState(() => _current = current);
   }
 
   @override
   Widget build(BuildContext context) {
-    final strings = widget.strings;
-    final palette = context.palette;
-    final outcome = _outcome;
-    return SurfaceCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHeading(strings.server),
-          const SizedBox(height: GuardianSpace.xs),
-          Text(
-            strings.serverText,
-            style: context.text.bodyMedium?.copyWith(color: palette.muted),
-          ),
-          const SizedBox(height: GuardianSpace.md),
-          if (ref.watch(serverProvider).isConfigured) ...[
-            _ConnectionStatus(strings: strings),
-            const SizedBox(height: GuardianSpace.md),
-          ],
-          TextField(
-            key: const Key('server-address'),
-            controller: _address,
-            enabled: !_busy,
-            keyboardType: TextInputType.url,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: strings.serverAddress,
-              hintText: strings.serverAddressHint,
-              errorText: _addressError,
-              prefixIcon: const Icon(Icons.dns_outlined),
+    final strings = ref.watch(stringsProvider);
+    Widget sections({required bool wide}) => Column(
+      key: _content,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final part in SettingsPart.values)
+          Padding(
+            key: _sections[part],
+            // Above the card, so that a chosen section keeps its distance.
+            padding: EdgeInsets.only(
+              top: wide ? GuardianSpace.lg : 0,
+              bottom: wide ? 0 : GuardianSpace.lg,
             ),
+            child: switch (part) {
+              SettingsPart.appearance => AppearanceSection(strings: strings),
+              SettingsPart.language => LanguageSection(strings: strings),
+              SettingsPart.server => ServerCard(strings: strings),
+              SettingsPart.gemini => GeminiCard(strings: strings),
+              SettingsPart.gmail => GmailSection(strings: strings),
+              SettingsPart.notifications => NotificationsSection(
+                strings: strings,
+              ),
+              SettingsPart.storage => StorageSection(strings: strings),
+              SettingsPart.privacy => PrivacySection(strings: strings),
+              SettingsPart.about => AboutSection(strings: strings),
+            },
           ),
-          const SizedBox(height: 14),
-          TextField(
-            key: const Key('server-token'),
-            controller: _token,
-            enabled: !_busy,
-            obscureText: _hidden,
-            autocorrect: false,
-            enableSuggestions: false,
-            enableIMEPersonalizedLearning: false,
-            decoration: InputDecoration(
-              labelText: strings.serverToken,
-              helperText:
-                  '${strings.serverTokenHint}. '
-                  '${strings.serverTokenStorage}',
-              prefixIcon: const Icon(Icons.key_outlined),
-              suffixIcon: IconButton(
-                tooltip: _hidden ? strings.showPassword : strings.hidePassword,
-                onPressed: () => setState(() => _hidden = !_hidden),
-                icon: Icon(
-                  _hidden
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: GuardianSpace.sm),
-          ExpansionTile(
-            key: const Key('personal-key-section'),
-            tilePadding: EdgeInsets.zero,
-            childrenPadding: const EdgeInsets.only(bottom: GuardianSpace.sm),
-            shape: const Border(),
-            title: Text(
-              strings.personalKeyTitle,
-              style: context.text.bodyMedium,
-            ),
-            children: [
-              Text(
-                strings.personalKeyText,
-                style: context.text.bodySmall?.copyWith(color: palette.muted),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                key: const Key('personal-key'),
-                controller: _key,
-                enabled: !_busy,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                enableIMEPersonalizedLearning: false,
-                decoration: InputDecoration(
-                  labelText: strings.personalKey,
-                  errorText: _keyError,
-                  errorMaxLines: 3,
-                  prefixIcon: const Icon(Icons.badge_outlined),
-                  suffixIcon: IconButton(
-                    tooltip: strings.copy,
-                    onPressed: () =>
-                        copyText(context, _key.text, strings.personalKeyCopied),
-                    icon: const Icon(Icons.copy_rounded),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: GuardianSpace.sm),
-          Wrap(
-            spacing: GuardianSpace.sm,
-            runSpacing: GuardianSpace.sm,
-            children: [
-              PrimaryButton(
-                label: strings.saveAndCheck,
-                icon: Icons.cloud_sync_outlined,
-                busy: _busy,
-                onPressed: _save,
-              ),
-              if (ref.watch(serverProvider).isConfigured)
-                TextButton(
-                  onPressed: _busy ? null : _disconnect,
-                  child: Text(strings.disconnectServer),
-                ),
-            ],
-          ),
-          if (outcome != null) ...[
-            const SizedBox(height: GuardianSpace.md),
-            Semantics(
-              liveRegion: true,
-              child: NoticePanel(
-                icon: outcome.success
-                    ? Icons.check_circle_outline_rounded
-                    : Icons.error_outline_rounded,
-                color: outcome.success ? palette.success : palette.danger,
-                message: outcome.text,
-              ),
-            ),
-          ],
-        ],
-      ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 860;
+        return PageScaffold(
+          title: strings.settings,
+          subtitle: strings.settingsSubtitle,
+          maxWidth: 1040,
+          fill: wide,
+          toTheEdge: true,
+          controller: _scroll,
+          child: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 220,
+                      child: _Contents(
+                        current: _current,
+                        strings: strings,
+                        onOpen: _show,
+                      ),
+                    ),
+                    const SizedBox(width: GuardianSpace.xxl),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        controller: _scroll,
+                        padding: const EdgeInsets.only(
+                          bottom: GuardianSpace.xxl,
+                        ),
+                        child: sections(wide: true),
+                      ),
+                    ),
+                  ],
+                )
+              : sections(wide: false),
+        );
+      },
     );
   }
 }
 
-/// What the server answered just now, and when it last did.
-class _ConnectionStatus extends ConsumerWidget {
-  const _ConnectionStatus({required this.strings});
+/// The list of sections beside them.
+class _Contents extends StatelessWidget {
+  const _Contents({
+    required this.current,
+    required this.strings,
+    required this.onOpen,
+  });
 
+  final SettingsPart current;
   final AppStrings strings;
+  final ValueChanged<SettingsPart> onOpen;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = context.palette;
-    final status = ref.watch(serverStatusProvider);
-    final seen = ref.watch(sharedPreferencesProvider).getInt(serverSeenKey);
-    final failed = status.hasError;
-    final (label, color, icon) = status.isLoading
-        ? (strings.serverChecking, palette.info, Icons.sync_rounded)
-        : failed
-        ? (strings.serverUnavailable, palette.danger, Icons.cloud_off_rounded)
-        : (strings.serverConnected, palette.success, Icons.cloud_done_outlined);
-    return Semantics(
-      liveRegion: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              StatusBadge(label: label, color: color, icon: icon),
-              const Spacer(),
-              IconButton(
-                tooltip: strings.checkConnection,
-                onPressed: status.isLoading
-                    ? null
-                    : () => ref.invalidate(serverStatusProvider),
-                icon: const Icon(Icons.refresh_rounded, size: 20),
-              ),
-            ],
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.symmetric(vertical: GuardianSpace.lg),
+    child: Column(
+      children: [
+        for (final part in SettingsPart.values)
+          NavigationItem(
+            icon: part.icon,
+            label: part.title(strings),
+            selected: part == current,
+            wide: true,
+            onTap: () => onOpen(part),
           ),
-          if (failed && !status.isLoading)
-            Padding(
-              padding: const EdgeInsets.only(top: GuardianSpace.xs),
-              child: Text(
-                '${strings.reason}: ${friendlyApiError(status.error!, strings)}'
-                '${ref.watch(serverProvider).isThisDevice ? '\n${strings.serverHere}' : ''}',
-              ),
-            ),
-          const SizedBox(height: GuardianSpace.xs),
-          Text(
-            '${strings.lastConnection}: '
-            '${seen == null ? strings.never : strings.dateTime(DateTime.fromMillisecondsSinceEpoch(seen))}',
-            style: context.text.bodySmall?.copyWith(color: palette.muted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HistoryCard extends ConsumerWidget {
-  const _HistoryCard({required this.strings});
-
-  final AppStrings strings;
-
-  Future<void> _clear(BuildContext context, WidgetRef ref) async {
-    final history = ref.read(deviceHistoryProvider);
-    final confirmed = await confirmAction(
-      context,
-      title: strings.clearHistory,
-      content: Text(
-        strings.clearHistoryConfirm(history.length, onServer: false),
-      ),
-      confirmLabel: strings.clearHistory,
-      cancelLabel: strings.cancel,
-      icon: Icons.delete_sweep_outlined,
-    );
-    if (confirmed) await history.clear();
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final history = ref.watch(deviceHistoryProvider);
-    final days = ref.watch(retentionProvider);
-    return SurfaceCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHeading(strings.historyStorage),
-          const SizedBox(height: GuardianSpace.xs),
-          ListenableBuilder(
-            listenable: history,
-            builder: (context, _) => Text(
-              strings.storedChecks(history.length),
-              style: context.text.bodyMedium?.copyWith(
-                color: context.palette.muted,
-              ),
-            ),
-          ),
-          const SizedBox(height: GuardianSpace.md),
-          DropdownButtonFormField<int>(
-            key: ValueKey(strings.uk),
-            initialValue: days,
-            isExpanded: true,
-            borderRadius: BorderRadius.circular(GuardianRadius.small),
-            dropdownColor: context.palette.surfaceHigh,
-            decoration: InputDecoration(labelText: strings.keepHistory),
-            items: [
-              for (final option in RetentionController.options)
-                DropdownMenuItem(
-                  value: option,
-                  child: Text(strings.keepPeriod(option)),
-                ),
-            ],
-            onChanged: (value) =>
-                ref.read(retentionProvider.notifier).set(value!),
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: ListenableBuilder(
-              listenable: history,
-              builder: (context, _) => TextButton.icon(
-                style: TextButton.styleFrom(
-                  foregroundColor: context.palette.danger,
-                ),
-                onPressed: history.length == 0
-                    ? null
-                    : () => _clear(context, ref),
-                icon: const Icon(Icons.delete_sweep_outlined, size: 19),
-                label: Text(strings.clearHistory),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AboutCard extends StatelessWidget {
-  const _AboutCard({required this.strings});
-
-  final AppStrings strings;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return SurfaceCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionHeading(strings.privacy),
-          const SizedBox(height: GuardianSpace.sm),
-          for (final fact in strings.privacyFacts)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.lock_outline_rounded,
-                    size: 18,
-                    color: palette.cyan,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(fact)),
-                ],
-              ),
-            ),
-          const SizedBox(height: GuardianSpace.sm),
-          const Divider(),
-          const SizedBox(height: GuardianSpace.sm),
-          Text(
-            '${strings.appName} · ${strings.appVersion} $appVersion',
-            style: context.text.bodyMedium?.copyWith(color: palette.muted),
-          ),
-          Wrap(
-            children: [
-              TextButton(
-                onPressed: () => showAboutGuardian(context, strings),
-                child: Text(strings.aboutApplication),
-              ),
-              TextButton(
-                onPressed: () => showLicensePage(
-                  context: context,
-                  applicationName: strings.appName,
-                  applicationVersion: appVersion,
-                ),
-                child: Text(strings.licenses),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+      ],
+    ),
+  );
 }

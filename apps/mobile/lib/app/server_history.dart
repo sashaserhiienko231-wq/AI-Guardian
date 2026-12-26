@@ -47,6 +47,28 @@ final serverDashboardProvider = FutureProvider.autoDispose<DashboardData>((
   );
 }, retry: (count, error) => null);
 
+/// The checks behind the charts: as many as this device keeps itself.
+final serverEntriesProvider = FutureProvider.autoDispose<List<HistoryEntry>>((
+  ref,
+) async {
+  const size = 100;
+  final api = ref.watch(apiProvider);
+  final entries = <HistoryEntry>[];
+  // Two of the longest periods, the second one for the comparison.
+  final enough = DateTime.now().subtract(const Duration(days: 181));
+  for (var page = 1; page <= 10; page++) {
+    final answer = HistoryPageData.fromServer(
+      await api.getMap('/api/v1/history?limit=$size&page=$page'),
+    );
+    entries.addAll(answer.items);
+    if (answer.items.length < size ||
+        answer.items.last.createdAt.isBefore(enough)) {
+      break;
+    }
+  }
+  return entries;
+}, retry: (count, error) => null);
+
 Object _first(ParallelWaitError<dynamic, dynamic> error) {
   final (dart.AsyncError? a, dart.AsyncError? b, dart.AsyncError? c) =
       error.errors as (dart.AsyncError?, dart.AsyncError?, dart.AsyncError?);

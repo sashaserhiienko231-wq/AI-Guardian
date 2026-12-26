@@ -6,6 +6,7 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <optional>
 
 #include "win32_window.h"
 
@@ -24,8 +25,19 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  // The colors of the title bar, chosen by the theme of the application.
+  struct TitleBar {
+    BOOL dark;
+    COLORREF background;
+    COLORREF text;
+  };
+
+  void PaintTitleBar(HWND window) const;
+
   // The project to run.
   flutter::DartProject project_;
+
+  std::optional<TitleBar> title_bar_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
@@ -33,6 +45,8 @@ class FlutterWindow : public Win32Window {
       process_scanner_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       clipboard_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      window_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

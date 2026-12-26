@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/design_system.dart';
 import '../app/gemini.dart';
-import '../app/motion.dart';
 import '../app/providers.dart';
 import '../app/strings.dart';
 
@@ -15,70 +14,65 @@ class GeminiCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = context.palette;
     final configured = ref.watch(serverProvider).isConfigured;
     final state = ref.watch(geminiProvider);
-    final muted = context.text.bodyMedium?.copyWith(color: palette.muted);
-    return SurfaceCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHeading(strings.geminiTitle),
-          const SizedBox(height: GuardianSpace.xs),
-          Text(strings.geminiText, style: muted),
-          const SizedBox(height: GuardianSpace.xs),
-          Text(
-            strings.geminiFreeTier,
-            style: context.text.bodySmall?.copyWith(color: palette.muted),
-          ),
-          const SizedBox(height: GuardianSpace.md),
-          if (!configured)
-            NoticePanel(
-              icon: Icons.dns_outlined,
-              color: palette.info,
-              message: strings.geminiNeedsServer,
-            )
-          else
-            Align(
-              alignment: Alignment.centerLeft,
-              child: PrimaryButton(
-                label: state.checking
-                    ? strings.geminiChecking
-                    : strings.geminiCheck,
-                icon: Icons.bolt_rounded,
-                busy: state.checking,
-                onPressed: ref.read(geminiProvider.notifier).check,
-              ),
-            ),
-          if (state.report case final report?)
-            Padding(
-              padding: const EdgeInsets.only(top: GuardianSpace.md),
-              child: Reveal(
-                child: _Report(report: report, strings: strings),
-              ),
-            ),
-          if (state.error case final error?)
-            Padding(
-              padding: const EdgeInsets.only(top: GuardianSpace.md),
-              child: Semantics(
-                liveRegion: true,
-                child: NoticePanel(
-                  icon: Icons.error_outline_rounded,
-                  color: palette.danger,
-                  message: assistantError(error, strings),
+    return SettingsSection(
+      title: strings.geminiTitle,
+      icon: AppIcons.sparkles,
+      subtitle: strings.geminiText,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!configured)
+              NotificationCard(
+                icon: AppIcons.server,
+                message: strings.geminiNeedsServer,
+              )
+            else
+              Align(
+                alignment: Alignment.centerLeft,
+                child: PrimaryButton(
+                  label: state.checking
+                      ? strings.geminiChecking
+                      : strings.geminiCheck,
+                  icon: AppIcons.zap,
+                  busy: state.checking,
+                  onPressed: ref.read(geminiProvider.notifier).check,
                 ),
               ),
-            ),
-          if (state.lastSuccess case final time?)
-            Padding(
-              padding: const EdgeInsets.only(top: GuardianSpace.md),
-              child: Text(
-                '${strings.lastSuccess}: ${strings.dateTime(time)}',
-                style: context.text.bodySmall?.copyWith(color: palette.muted),
+            if (state.report case final report?)
+              Padding(
+                padding: const EdgeInsets.only(top: GuardianSpace.lg),
+                child: Reveal(
+                  child: _Report(report: report, strings: strings),
+                ),
               ),
-            ),
-        ],
-      ),
+            if (state.error case final error?)
+              Padding(
+                padding: const EdgeInsets.only(top: GuardianSpace.lg),
+                child: Semantics(
+                  liveRegion: true,
+                  child: NotificationCard(
+                    icon: AppIcons.circleAlert,
+                    tone: Tone.danger,
+                    message: assistantError(error, strings),
+                  ),
+                ),
+              ),
+            if (state.lastSuccess case final time?)
+              Padding(
+                padding: const EdgeInsets.only(top: GuardianSpace.md),
+                child: Text(
+                  '${strings.lastSuccess}: ${strings.dateTime(time)}',
+                  style: context.text.labelSmall,
+                ),
+              ),
+            const SizedBox(height: GuardianSpace.md),
+            Text(strings.geminiFreeTier, style: context.text.labelSmall),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -91,7 +85,6 @@ class _Report extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     final reason = report.errorCode == null
         ? null
         : strings.aiError(report.errorCode!) ?? strings.serverError;
@@ -100,11 +93,9 @@ class _Report extends StatelessWidget {
       children: [
         Semantics(
           liveRegion: true,
-          child: NoticePanel(
-            icon: report.ok
-                ? Icons.check_circle_outline_rounded
-                : Icons.error_outline_rounded,
-            color: report.ok ? palette.success : palette.danger,
+          child: NotificationCard(
+            icon: report.ok ? AppIcons.circleCheck : AppIcons.circleAlert,
+            tone: report.ok ? Tone.success : Tone.danger,
             title: report.ok ? strings.geminiWorks : strings.geminiFails,
             message: [
               ?reason,
@@ -121,58 +112,65 @@ class _Report extends StatelessWidget {
             ].join('\n'),
           ),
         ),
-        const SizedBox(height: GuardianSpace.sm),
+        const SizedBox(height: GuardianSpace.md),
         for (final check in report.checks)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
               children: [
                 Icon(
-                  check.ok ? Icons.check_rounded : Icons.close_rounded,
-                  size: 19,
-                  color: check.ok ? palette.success : palette.danger,
+                  check.ok ? AppIcons.circleCheck : AppIcons.circleX,
+                  size: 16,
+                  color: (check.ok ? Tone.success : Tone.danger).of(context),
                 ),
-                const SizedBox(width: GuardianSpace.sm),
-                Expanded(child: Text(strings.geminiCheckName(check.id))),
+                const SizedBox(width: GuardianSpace.md),
+                Expanded(
+                  child: Text(
+                    strings.geminiCheckName(check.id),
+                    style: context.text.bodyMedium,
+                  ),
+                ),
                 if (check.latency case final latency?)
                   Text(
                     strings.milliseconds(latency),
-                    style: context.text.labelMedium?.copyWith(
-                      color: palette.muted,
-                    ),
+                    style: context.text.labelMedium?.digits,
                   ),
               ],
             ),
           ),
-        if (report.answers.isNotEmpty)
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(bottom: GuardianSpace.sm),
-              title: Text(strings.geminiAnswers),
+        if (report.answers.isNotEmpty) ...[
+          const SizedBox(height: GuardianSpace.sm),
+          Disclosure(
+            title: strings.geminiAnswers,
+            icon: AppIcons.messagesSquare,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final item in report.answers)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(item.question, style: context.text.labelLarge),
-                        const SizedBox(height: 4),
-                        SelectableText(
-                          item.answer,
-                          maxLines: 8,
-                          style: context.text.bodyMedium?.copyWith(
-                            color: palette.muted,
+                    padding: const EdgeInsets.only(bottom: GuardianSpace.md),
+                    child: InsetPanel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(item.question, style: context.text.titleSmall),
+                          const SizedBox(height: GuardianSpace.xs),
+                          SelectableText(
+                            item.answer,
+                            minLines: 1,
+                            maxLines: 8,
+                            style: context.text.bodyMedium?.copyWith(
+                              color: context.palette.muted,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
               ],
             ),
           ),
+        ],
       ],
     );
   }

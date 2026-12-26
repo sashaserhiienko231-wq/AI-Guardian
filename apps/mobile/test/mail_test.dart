@@ -1,3 +1,4 @@
+import 'package:ai_guardian/app/design_system.dart';
 import 'package:ai_guardian/services/api_client.dart';
 import 'package:ai_guardian/services/mail_protection.dart';
 import 'package:flutter/material.dart';
@@ -5,24 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support.dart';
-
-Map<String, dynamic> finding(
-  String id, {
-  int score = 85,
-  String subject = 'Ваш рахунок заблоковано',
-  String created = '2026-12-26T08:00:00Z',
-}) => {
-  'id': id,
-  'sender': 'security@privat-bank24.top',
-  'subject': subject,
-  'links': ['privat-bank24.top'],
-  'risk_score': score,
-  'risk_category': 'High Risk',
-  'indicators': ['LINK_TEXT_MISMATCH'],
-  'ai_report': null,
-  'received_at': '2026-12-26T07:59:00Z',
-  'created_at': created,
-};
 
 void main() {
   late FakeApi api;
@@ -161,7 +144,7 @@ void main() {
       await tapVisible(tester, find.text('Підключити Gmail'));
       expect(app.opened, isEmpty);
       expect(find.textContaining('Завершіть вхід'), findsNothing);
-      expect(find.byIcon(Icons.error_outline_rounded), findsWidgets);
+      expect(find.byIcon(AppIcons.circleAlert), findsWidgets);
     });
 
     desktopTest('the sign-in can be given up', (tester) async {
@@ -176,7 +159,7 @@ void main() {
       tester,
     ) async {
       connectMailbox();
-      api.mailFindings.add(finding('one'));
+      api.mailFindings.add(mailFinding('one'));
       await start(tester);
       await tapVisible(tester, find.text('Ваш рахунок заблоковано'));
       expect(
@@ -212,8 +195,8 @@ void main() {
     ) async {
       connectMailbox();
       api.mailFindings.addAll([
-        finding('one'),
-        finding('two', subject: 'Другий'),
+        mailFinding('one'),
+        mailFinding('two', subject: 'Другий'),
       ]);
       await start(tester);
       await tapVisible(tester, find.text('Другий'));
@@ -296,7 +279,7 @@ void main() {
         tester.platformDispatcher.textScaleFactorTestValue = 1.3;
         addTearDown(tester.platformDispatcher.clearAllTestValues);
         connectMailbox({'last_error': 'google_limit', 'ai_consent': true});
-        api.mailFindings.add(finding('one', subject: 'Довга тема ' * 12));
+        api.mailFindings.add(mailFinding('one', subject: 'Довга тема ' * 12));
         final app = await TestApp.create(api: api);
         await app.pump(tester, size: size);
         await tester.tap(find.widgetWithText(NavigationDestination, 'Ще'));
@@ -330,14 +313,14 @@ void main() {
     test('announces a threat once and stays silent about doubts', () async {
       connectMailbox();
       api.mailFindings.addAll([
-        finding('threat'),
-        finding('doubt', score: 25, created: '2026-12-26T09:00:00Z'),
+        mailFinding('threat'),
+        mailFinding('doubt', score: 25, created: '2026-12-26T09:00:00Z'),
       ]);
       await sync(api);
       await sync(api);
       expect(notifier.shown, [1]);
 
-      api.mailFindings.add(finding('new', created: '2026-12-26T10:00:00Z'));
+      api.mailFindings.add(mailFinding('new', created: '2026-12-26T10:00:00Z'));
       await sync(api);
       expect(notifier.shown, [1, 1]);
     });
@@ -345,7 +328,7 @@ void main() {
     test('announces nothing without the permission of the person', () async {
       await preferences.setBool(mailNotificationsKey, false);
       connectMailbox();
-      api.mailFindings.add(finding('threat'));
+      api.mailFindings.add(mailFinding('threat'));
       await sync(api);
       expect(notifier.shown, isEmpty);
     });

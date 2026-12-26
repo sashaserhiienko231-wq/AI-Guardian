@@ -2,8 +2,17 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/guardian_background" />
     <item
+        android:gravity="center"
+        android:width="96dp"
+        android:height="96dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="25dp" />
+            <solid android:color="@color/guardian_mark" />
+        </shape>
+    </item>
+    <item
         android:drawable="@drawable/ic_launcher_foreground"
         android:gravity="center"
-        android:width="220dp"
-        android:height="220dp" />
+        android:width="144dp"
+        android:height="144dp" />
 </layer-list>

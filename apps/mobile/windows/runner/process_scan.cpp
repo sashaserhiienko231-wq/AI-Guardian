@@ -116,8 +116,7 @@ std::optional<flutter::EncodableValue> ScanProcesses() {
   };
   const std::wstring windows_folder = KnownFolder(FOLDERID_Windows);
 
-  flutter::EncodableList findings;
-  int checked = 0;
+  flutter::EncodableList processes;
   int unreadable = 0;
   PROCESSENTRY32W entry{};
   entry.dwSize = sizeof(entry);
@@ -137,7 +136,6 @@ std::optional<flutter::EncodableValue> ScanProcesses() {
       ++unreadable;
       continue;
     }
-    ++checked;
 
     const std::wstring path(buffer.data(), length);
     const std::wstring normalized = Normalize(path);
@@ -156,10 +154,9 @@ std::optional<flutter::EncodableValue> ScanProcesses() {
     if (HasDoubleExtension(name)) {
       reasons.push_back(flutter::EncodableValue("doubleExtension"));
     }
-    if (reasons.empty()) {
-      continue;
-    }
-    findings.push_back(flutter::EncodableValue(flutter::EncodableMap{
+    // Processes without a reason are listed too: the person can look through
+    // everything that was checked.
+    processes.push_back(flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue("pid"),
          flutter::EncodableValue(static_cast<int32_t>(entry.th32ProcessID))},
         {flutter::EncodableValue("name"),
@@ -177,9 +174,8 @@ std::optional<flutter::EncodableValue> ScanProcesses() {
   }
 
   return flutter::EncodableValue(flutter::EncodableMap{
-      {flutter::EncodableValue("findings"),
-       flutter::EncodableValue(std::move(findings))},
-      {flutter::EncodableValue("checked"), flutter::EncodableValue(checked)},
+      {flutter::EncodableValue("processes"),
+       flutter::EncodableValue(std::move(processes))},
       {flutter::EncodableValue("unreadable"),
        flutter::EncodableValue(unreadable)},
   });

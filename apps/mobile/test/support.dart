@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:ai_guardian/app/app_shell.dart';
 import 'package:ai_guardian/app/mail.dart';
 import 'package:ai_guardian/app/providers.dart';
 import 'package:ai_guardian/main.dart';
@@ -20,8 +22,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zxing2/qrcode.dart';
 
 Map<String, dynamic> readJson(String path) =>
     jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
@@ -360,6 +364,25 @@ class FakeApi extends ApiClient {
   }
 }
 
+/// A marked message, as the server lists it.
+Map<String, dynamic> mailFinding(
+  String id, {
+  int score = 85,
+  String subject = 'Ваш рахунок заблоковано',
+  String created = '2026-12-26T08:00:00Z',
+}) => {
+  'id': id,
+  'sender': 'security@privat-bank24.top',
+  'subject': subject,
+  'links': ['privat-bank24.top'],
+  'risk_score': score,
+  'risk_category': 'High Risk',
+  'indicators': ['LINK_TEXT_MISMATCH'],
+  'ai_report': null,
+  'received_at': '2026-12-26T07:59:00Z',
+  'created_at': created,
+};
+
 HistoryEntry entry(
   String id, {
   int score = 0,
@@ -513,10 +536,67 @@ class FakeCamera extends MobileScannerPlatform {
       codes.add(BarcodeCapture(barcodes: [Barcode(rawValue: text)]));
 }
 
+/// The addresses of all pages.
+const pagePaths = [
+  '/dashboard',
+  '/link',
+  '/qr',
+  '/email',
+  '/password',
+  '/processes',
+  '/assistant',
+  '/learning',
+  '/history',
+  '/settings',
+];
+
+/// Opens a page by its address, as a button inside of a page does.
+Future<void> goTo(WidgetTester tester, String path) async {
+  GoRouter.of(tester.element(find.byType(AppShell))).go(path);
+  await pumpFor(tester, const Duration(milliseconds: 1200));
+}
+
 /// Runs frames for [duration]. For screens with an endless animation, where
 /// `pumpAndSettle` would never return.
 Future<void> pumpFor(WidgetTester tester, Duration duration) async {
   for (var passed = 0; passed < duration.inMilliseconds; passed += 50) {
     await tester.pump(const Duration(milliseconds: 50));
   }
+}
+
+/// A picture of a QR code with [text].
+Future<Uint8List> qrPicture(
+  String text, {
+  bool inverted = false,
+  double angle = 0,
+  double scale = 6,
+  int size = 420,
+}) async {
+  // Most generators write plain UTF-8 bytes without naming the encoding.
+  final bytes = latin1.decode(utf8.encode(text));
+  final matrix = Encoder.encode(bytes, ErrorCorrectionLevel.m).matrix!;
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  final (paper, ink) = inverted
+      ? (const ui.Color(0xFF101010), const ui.Color(0xFFF0F0F0))
+      : (const ui.Color(0xFFF4F1EA), const ui.Color(0xFF202020));
+  canvas.drawPaint(ui.Paint()..color = paper);
+  canvas
+    ..translate(size / 2, size / 2)
+    ..rotate(angle)
+    ..scale(scale)
+    ..translate(-matrix.width / 2, -matrix.height / 2);
+  for (var x = 0; x < matrix.width; x++) {
+    for (var y = 0; y < matrix.height; y++) {
+      if (matrix.get(x, y) == 1) {
+        canvas.drawRect(
+          ui.Rect.fromLTWH(x.toDouble(), y.toDouble(), 1.02, 1.02),
+          ui.Paint()..color = ink,
+        );
+      }
+    }
+  }
+  final image = await recorder.endRecording().toImage(size, size);
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  return data!.buffer.asUint8List();
 }

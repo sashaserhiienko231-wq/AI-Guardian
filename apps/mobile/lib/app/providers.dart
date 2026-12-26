@@ -57,7 +57,8 @@ final breachCheckProvider = Provider<BreachCheck>((ref) {
 });
 
 /// Runs a background save and reports a failure instead of hiding it.
-void _save(Future<Object?> operation, String description) {
+/// Writes a setting in the background; a failure is only reported.
+void savePreference(Future<Object?> operation, String description) {
   unawaited(
     operation.catchError((Object error, StackTrace stack) {
       FlutterError.reportError(
@@ -87,7 +88,10 @@ abstract class _BoolPreference extends Notifier<bool> {
 
   void set(bool value) {
     state = value;
-    _save(ref.read(sharedPreferencesProvider).setBool(_key, value), _key);
+    savePreference(
+      ref.read(sharedPreferencesProvider).setBool(_key, value),
+      _key,
+    );
   }
 
   void toggle() => set(!state);
@@ -139,8 +143,11 @@ class RetentionController extends Notifier<int> {
 
   void set(int days) {
     state = days;
-    _save(ref.read(sharedPreferencesProvider).setInt(key, days), key);
-    _save(ref.read(deviceHistoryProvider).deleteOlderThan(days), 'history');
+    savePreference(ref.read(sharedPreferencesProvider).setInt(key, days), key);
+    savePreference(
+      ref.read(deviceHistoryProvider).deleteOlderThan(days),
+      'history',
+    );
   }
 }
 
@@ -153,7 +160,10 @@ class PasswordChecksController extends Notifier<int> {
 
   void increase() {
     state++;
-    _save(ref.read(sharedPreferencesProvider).setInt(_key, state), _key);
+    savePreference(
+      ref.read(sharedPreferencesProvider).setInt(_key, state),
+      _key,
+    );
   }
 }
 

@@ -202,8 +202,14 @@ What the tests cover and the latest results are in [Testing](docs/TESTING.md) an
 
 ## Screenshots
 
-No verified public screenshots are included yet. Add screenshots only after
-reviewing them for personal data, secrets, and environment-specific identifiers.
+The pictures show test data: real checks of real and invented addresses, made by a new person
+with an empty history. Review new pictures for personal data, secrets, and names of folders.
+
+![Overview on Windows in the dark theme: state of the checks and protection sources](docs/screenshot-windows-dark.png)
+
+![History on Windows in the light theme: a table with filters](docs/screenshot-windows-light.png)
+
+![Overview, link check, learning center, and assistant on Android](docs/screenshot-android.png)
 
 ## Project structure
 
@@ -235,6 +241,7 @@ Dockerfile                Backend container
 - [Database Schema](docs/DATABASE_SCHEMA.md)
 - [Dataset Sources](docs/DATASET_SOURCES.md)
 - [Demo Scenario](docs/DEMO_SCENARIO.md)
+- [Design System](docs/DESIGN_SYSTEM.md)
 - [Final Acceptance Report](docs/FINAL_ACCEPTANCE_REPORT.md)
 - [Gmail Setup](docs/GMAIL_SETUP.md)
 - [Hosting](docs/HOSTING.md)
