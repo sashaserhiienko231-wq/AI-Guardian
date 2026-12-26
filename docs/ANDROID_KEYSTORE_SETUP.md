@@ -50,14 +50,18 @@ keyPassword=<local-key-password>
 scripts\build_android_production.ps1
 ```
 
-The script stages the project, requires a real keystore, builds a release APK,
-and copies it to `artifacts/android/production/ai_guardian-v2-production.apk`.
+The script requires a real keystore, builds a release APK in place, and copies it
+to `build/AI-Guardian-Android.apk`. Keep the keystore and its passwords safe: without
+them a published application cannot be updated.
 
 ## Verify
 
 ```powershell
 java -jar "$env:ANDROID_HOME\build-tools\36.1.0\lib\apksigner.jar" verify --verbose --print-certs `
-  artifacts\android\production\ai_guardian-v2-production.apk
+  build\AI-Guardian-Android.apk
 ```
 
-Debug builds remain separate and continue using the Android debug certificate.
+Debug builds use the Android debug certificate. `scripts\build_android.ps1` makes a
+release build with the same certificate for testing on your own phone. It sets
+`AI_GUARDIAN_ALLOW_DEBUG_SIGNING=true` for that single build; without the variable
+Gradle stops a release build that has no production key.

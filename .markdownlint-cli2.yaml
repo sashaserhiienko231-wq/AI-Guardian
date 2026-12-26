@@ -1,8 +1,16 @@
 config:
   MD013: false
+  MD024:
+    siblings_only: true
   MD025: false
   MD032: false
   MD041: false
   MD022: false
   MD047: false
   MD060: false
+
+# Generated and third-party files
+ignores:
+  - graphify-out/**
+  - .claude/skills/**
+  - .claude/tools/**

@@ -1,39 +1,54 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+/// Why a process was listed. The names match the codes of the Windows runner.
+enum ProcessReason { writableLocation, systemNameElsewhere, doubleExtension }
+
 class ProcessFinding {
   const ProcessFinding({
     required this.processId,
     required this.name,
-    required this.reason,
+    required this.path,
+    required this.reasons,
   });
+
+  factory ProcessFinding.fromMap(Map<Object?, Object?> value) => ProcessFinding(
+    processId: value['pid']! as int,
+    name: value['name']! as String,
+    path: value['path']! as String,
+    reasons: [
+      for (final reason in value['reasons']! as List<Object?>)
+        ProcessReason.values.byName(reason! as String),
+    ],
+  );
 
   final int processId;
   final String name;
-  final String reason;
+  final String path;
+  final List<ProcessReason> reasons;
+}
 
-  factory ProcessFinding.fromMap(Map<Object?, Object?> value) {
-    return ProcessFinding(
-      processId: value['pid'] as int,
-      name: value['name'] as String,
-      reason: value['reason'] as String,
-    );
-  }
+class ProcessScanReport {
+  const ProcessScanReport({
+    required this.findings,
+    required this.checked,
+    required this.unreadable,
+  });
+
+  final List<ProcessFinding> findings;
+  final int checked;
+  final int unreadable;
 }
 
 class ProcessScanner {
+  const ProcessScanner();
+
   static const _channel = MethodChannel('ai_guardian/process_scanner');
 
   static bool get isSupported =>
-      defaultTargetPlatform == TargetPlatform.windows;
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
   Future<ProcessScanReport> scan() async {
-    if (!isSupported) {
-      throw UnsupportedError(
-        'Process scanning is currently available on Windows only.',
-      );
-    }
-
     final value = await _channel.invokeMapMethod<Object?, Object?>(
       'scanProcesses',
     );
@@ -43,24 +58,13 @@ class ProcessScanner {
         message: 'Windows returned no process scan result.',
       );
     }
-
-    final processes = value['findings'] as List<Object?>;
     return ProcessScanReport(
-      findings: processes
-          .cast<Map<Object?, Object?>>()
-          .map(ProcessFinding.fromMap)
-          .toList(growable: false),
-      unreadableProcesses: value['unreadable_processes'] as int,
+      findings: [
+        for (final item in value['findings']! as List<Object?>)
+          ProcessFinding.fromMap(item! as Map<Object?, Object?>),
+      ],
+      checked: value['checked']! as int,
+      unreadable: value['unreadable']! as int,
     );
   }
-}
-
-class ProcessScanReport {
-  const ProcessScanReport({
-    required this.findings,
-    required this.unreadableProcesses,
-  });
-
-  final List<ProcessFinding> findings;
-  final int unreadableProcesses;
 }

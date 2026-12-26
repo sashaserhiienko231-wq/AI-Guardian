@@ -1,19 +1,32 @@
 # Start Here
 
-## Backend
+## Use the application
+
+- Windows: extract `build\AI-Guardian-Windows.zip` and open `ai_guardian.exe`.
+- Android: copy `build\AI-Guardian-Android.apk` to the phone and open it.
+
+Links, messages, QR codes, passwords, and lessons work without a server.
+[Installation](INSTALLATION.md) has the details.
+
+## Add your own server
 
 ```powershell
 scripts\setup.ps1
 scripts\start_backend.ps1
 ```
 
-Open `http://127.0.0.1:8000/docs`.
+Open `http://127.0.0.1:8000/docs` to see the API, then enter
+`http://127.0.0.1:8000` in the settings of the Windows application.
+[Configuration](CONFIGURATION.md) explains tokens, a phone in the same network,
+and the providers. In short:
 
-## Web
-
-```powershell
-scripts\start_web.ps1
-```
+- Gemini: put your key into `GEMINI_API_KEY` in `.env`, restart the server, and press
+  "Check the Gemini API connection" in the settings of the application.
+- Gmail: follow [Gmail setup](GMAIL_SETUP.md).
+- Google Safe Browsing: create a key, see [Configuration](CONFIGURATION.md#google-safe-browsing).
+- Friends: every person connects their own Gmail, see
+  [What a friend needs](MULTI_USER_AUDIT.md#what-a-friend-needs).
+- A server on the internet: compare the services in [Hosting](HOSTING.md).
 
 ## Tests
 
@@ -27,6 +40,3 @@ scripts\run_all_tests.ps1
 scripts\build_android.ps1
 scripts\build_windows.ps1
 ```
-
-For production, copy `.env.example` to `.env`, set strong PostgreSQL credentials,
-set `API_PRODUCTION=true`, and set a long random `API_AUTH_TOKEN`.

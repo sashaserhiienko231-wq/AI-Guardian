@@ -24,6 +24,23 @@ from sklearn.preprocessing import StandardScaler
 from app.ml.features import extract_url_features
 
 
+def export_client_model(model: Pipeline, destination: Path) -> dict:
+    """Write the URL model as plain numbers for the engine inside the Flutter app."""
+    classifier = model.named_steps["classifier"]
+    scaler = model.named_steps["scaler"]
+    data = {
+        "model_version": "phiusiil-v1",
+        "output": "probability that the site address is legitimate",
+        "features": [str(name) for name in model.feature_names_in_],
+        "mean": [float(value) for value in scaler.mean_],
+        "scale": [float(value) for value in scaler.scale_],
+        "coefficients": [float(value) for value in classifier.coef_[0]],
+        "intercept": float(classifier.intercept_[0]),
+    }
+    destination.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return data
+
+
 def train(dataset: Path, output: Path) -> dict:
     if not dataset.exists():
         raise FileNotFoundError(f"No dataset at {dataset}")
@@ -102,6 +119,8 @@ def train(dataset: Path, output: Path) -> dict:
 
     output.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, output / "phishing-model.joblib")
+    if text_column.lower() == "url":
+        export_client_model(model, output / "url_model.json")
     (output / "metrics.json").write_text(
         json.dumps(metrics, indent=2),
         encoding="utf-8",

@@ -19,6 +19,9 @@ an optional probabilistic ML model.
 - QR content classification with UNKNOWN fail-safe
 - Local password assessment
 - AI assistant with local, Ollama, and OpenAI providers
+- Process check on Windows by name and folder; nothing is stopped or deleted
+- Lessons with questions and saved progress
+- The same rules on the device, so checks work without a server
 - Persistent local scan history
 - Search, filtering, sorting, and report export
 - Dashboard statistics
@@ -34,6 +37,7 @@ guidance without an advanced cybersecurity background.
 - Flutter Android, Windows, and Web client
 - Riverpod state management and GoRouter navigation
 - FastAPI versioned REST backend
+- Shared rule, topic, and model files used by both the client and the server
 - SQLite local database or PostgreSQL server database
 - SQLAlchemy repositories and Alembic migration support
 - Scikit-learn URL classifier
@@ -59,17 +63,20 @@ instead of presenting a single opaque verdict.
 
 ## Limitations
 
-- No live threat-reputation provider is configured.
-- ML is dataset-specific.
+- Google Safe Browsing works only after its key is set; without it, the result is based
+  on rules, DNS, and the model.
+- The supplied phishing blocklist is empty.
+- ML is dataset-specific and never proves that a site is safe.
+- One token protects the whole server; there are no separate user accounts.
+- Mail authentication is read from the headers and is not verified again.
 - A production keystore is not supplied.
-- Camera availability depends on platform permission and hardware.
+- Live camera scanning is available on Android; Windows reads QR pictures.
 - External AI providers require configuration and network access.
 
 ## Future development
 
-- Production authentication and per-user history
-- Live reputation and DNS integrations
+- User accounts and per-user history
+- A regularly updated blocklist
 - Privacy-preserving breach lookup
-- Locally trained and versioned models
-- Full SMTP header verification
-- Camera hardware regression testing
+- A model trained on newer data
+- Tests on physical phones

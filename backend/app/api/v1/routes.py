@@ -1,104 +1,114 @@
-from datetime import datetime, timedelta, timezone
-import csv
-import io
 import os
-import time
-from collections import defaultdict, deque
-from uuid import uuid4
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Header
-from fastapi.responses import StreamingResponse
-from sqlalchemy import desc, func
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api.v1.security import owner, owner_if_known, require_authorization
+from app.core.config import VERSION, env_int
 from app.core.database import get_db
-from app.models.models import ScanHistory
-from app.schemas.schemas import (
-    AssistantRequest, EmailScanRequest, LearningProgress, QRScanRequest,
-    PasswordScanRequest, UrlScanRequest,
-)
-from app.services.security import analyze_email, analyze_qr, analyze_url
-from app.services.ai_assistant import get_assistant_provider
+from app.core.limits import SlidingWindowLimiter
 from app.ml.inference import load_configured_classifier
+from app.models.models import LearningProgressRow, ScanHistory
+from app.schemas.schemas import (
+    AssistantRequest, EmailScanRequest, HistoryItem, HistoryPage, LearningProgress,
+    QRScanRequest, ScanResult, UrlScanRequest,
+)
+from app.services import gemini, gmail, protection, threat_lists
+from app.services.ai_assistant import (
+    AssistantError, OllamaAssistant, active_provider_name, diagnose_gemini, get_assistant_provider,
+)
+from app.services.history import (
+    export_csv, find_scans, retention_days, save_scan, statistics,
+)
+from app.services.security import (
+    analyze_email, analyze_qr, analyze_url, safe_browsing_configured,
+)
 
-router = APIRouter(prefix="/api/v1")
-_assistant_requests: dict[str, deque[float]] = defaultdict(deque)
-
-
-def require_history_authorization(
-    authorization: str | None = Header(default=None),
-) -> None:
-    token = os.getenv("API_AUTH_TOKEN")
-    production = os.getenv("API_PRODUCTION", "false").lower() in {"1", "true", "yes"}
-    if production and not token:
-        raise HTTPException(
-            status_code=503,
-            detail="Production API token is not configured",
-        )
-    if not token:
-        return
-    if authorization != f"Bearer {token}":
-        raise HTTPException(status_code=401, detail="Authorization required")
+ML_DISCLOSURE = "Probabilistic model output, not a confirmed threat."
 
 
-def save_scan(db: Session, scan_type: str, result: dict) -> dict:
-    scan_id = str(uuid4())
-    row = ScanHistory(
-        id=scan_id,
-        scan_type=scan_type,
-        risk_score=result["risk_score"],
-        risk_category=result["risk_category"],
-        indicators=result["indicators"],
-        summary="; ".join(result["explanations"])[:500],
-    )
-    db.add(row)
-    db.commit()
-    db.refresh(row)
-    return {
-        "id": scan_id, "type": scan_type, "risk_score": result["risk_score"],
-        "risk_category": result["risk_category"], "indicators": result["indicators"],
-        "explanations": result["explanations"],
-        "recommended_actions": result["recommended_actions"],
-        "timestamp": row.created_at,
-    }
+public_router = APIRouter(prefix="/api/v1")
+router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_authorization)])
+_assistant_requests = SlidingWindowLimiter()
+_protection_requests = SlidingWindowLimiter()
 
 
-@router.get("/health")
+def _limit(limiter: SlidingWindowLimiter, request: Request, group: str, limit: int) -> None:
+    key = f"{group} {request.client.host if request.client else 'unknown'}"
+    if not limiter.allow(key, limit):
+        raise HTTPException(status_code=429, detail="Rate limit exceeded", headers={"Retry-After": "60"})
+
+
+# --- Service state ----------------------------------------------------------
+
+@public_router.get("/health")
 def health():
-    return {"status": "ok", "service": "AI Guardian", "version": "2.0.0"}
+    return {"status": "ok", "service": "AI Guardian", "version": VERSION}
 
 
-@router.get("/ready")
+def database_state(db: Session) -> str:
+    try:
+        db.execute(text("SELECT 1"))
+        return "ready"
+    except SQLAlchemyError:
+        return "not_ready"
+
+
+@public_router.get("/ready")
 def readiness(db: Session = Depends(get_db)):
-    components: dict[str, str] = {}
-    try:
-        db.execute(func.text("SELECT 1"))
-        components["database"] = "ready"
-    except Exception:
-        components["database"] = "not_ready"
-    classifier = load_configured_classifier()
-    components["ml_model"] = "ready" if classifier else "not_configured"
-    components["ai_local"] = "ready"
-    components["ai_provider"] = os.getenv("AI_PROVIDER", "local").lower()
+    components = {
+        "database": database_state(db),
+        "ml_model": "ready" if load_configured_classifier() else "not_configured",
+        "ai_local": "ready",
+        "ai_provider": active_provider_name(),
+        "safe_browsing": "configured" if safe_browsing_configured() else "not_configured",
+        "blocklist": threat_lists.state(),
+        "mail": "configured" if gmail.is_configured() else "not_configured",
+    }
     ready = components["database"] == "ready"
-    return {"status": "ready" if ready else "not_ready", "components": components}
+    return JSONResponse(
+        {"status": "ready" if ready else "not_ready", "components": components},
+        status_code=200 if ready else 503,
+    )
 
 
-@router.post("/scanner/url")
-def scan_url(payload: UrlScanRequest, db: Session = Depends(get_db)):
-    try:
-        result = analyze_url(payload.url)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    response = save_scan(db, "url", result)
+@router.get("/session")
+def session():
+    """Lets a client confirm that its address and access token are accepted."""
+    return {"status": "ok", "version": VERSION}
+
+
+@router.get("/protection")
+def protection_state():
+    """The result of real tests, at most a few minutes old."""
+    return {"assistant": active_provider_name(), "components": protection.overview()}
+
+
+@router.post("/protection/{component}/check")
+def protection_check(component: Literal[protection.COMPONENTS], request: Request):
+    """Test one component again, now. The threat lists are downloaded again."""
+    _limit(_protection_requests, request, component, 6)
+    return protection.check(component, forced=True)
+
+
+# --- Scanners ---------------------------------------------------------------
+
+@router.post("/scanner/url", response_model=ScanResult, response_model_exclude_unset=True)
+def scan_url(payload: UrlScanRequest, me: str | None = Depends(owner_if_known),
+             db: Session = Depends(get_db)):
+    result = analyze_url(payload.url)
     classifier = load_configured_classifier()
-    if classifier:
-        response["ml_prediction"] = classifier.predict(payload.url)
-        response["ml_disclosure"] = "Probabilistic model output, not a confirmed threat."
+    if classifier and "USERINFO_DECEPTION" not in {item["code"] for item in result["indicators"]}:
+        prediction, disclosure = classifier.predict(payload.url), ML_DISCLOSURE
     else:
-        response["ml_prediction"] = None
-        response["ml_disclosure"] = "No trained ML model is currently loaded."
-    return response
+        prediction, disclosure = None, "The model was not applied to this address."
+    return {**save_scan(db, me, "url", result), "engine": "server",
+            "ml_prediction": prediction, "ml_disclosure": disclosure}
 
 
 @router.post("/scanner/url/ml")
@@ -106,191 +116,188 @@ def scan_url_ml(payload: UrlScanRequest):
     classifier = load_configured_classifier()
     if not classifier:
         raise HTTPException(status_code=503, detail="No trained ML model is currently loaded")
-    try:
-        prediction = classifier.predict(payload.url)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {
-        "url": payload.url,
-        "ml_prediction": prediction,
-        "disclosure": "Probabilistic model output, not a confirmed threat.",
-    }
+    return {"url": payload.url, "ml_prediction": classifier.predict(payload.url),
+            "disclosure": ML_DISCLOSURE}
 
 
-@router.post("/scanner/email")
-def scan_email(payload: EmailScanRequest, db: Session = Depends(get_db)):
+@router.post("/scanner/email", response_model=ScanResult, response_model_exclude_unset=True)
+def scan_email(payload: EmailScanRequest, me: str | None = Depends(owner_if_known),
+               db: Session = Depends(get_db)):
+    if not (payload.subject.strip() or payload.body.strip() or payload.sender.strip()):
+        raise HTTPException(status_code=422, detail="Provide a sender, a subject or a message body")
     result = analyze_email(payload.subject, payload.body, payload.sender, payload.headers)
-    return save_scan(db, "email", result)
+    return {**save_scan(db, me, "email", result), "engine": "server"}
 
 
-@router.post("/scanner/qr")
-def scan_qr(payload: QRScanRequest, db: Session = Depends(get_db)):
-    try:
-        result = analyze_qr(payload.content)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return save_scan(db, "qr", result)
-
-
-
-
-@router.get("/history", dependencies=[Depends(require_history_authorization)])
-def history(page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100),
-            scan_type: str | None = None, q: str | None = None,
-            sort: str = Query("newest", pattern="^(newest|oldest|risk_high|risk_low)$"),
+@router.post("/scanner/qr", response_model=ScanResult, response_model_exclude_unset=True)
+def scan_qr(payload: QRScanRequest, me: str | None = Depends(owner_if_known),
             db: Session = Depends(get_db)):
-    query = db.query(ScanHistory)
-    if scan_type:
-        query = query.filter(ScanHistory.scan_type == scan_type)
-    if q:
-        query = query.filter(ScanHistory.summary.contains(q))
-    if sort == "oldest":
-        query = query.order_by(ScanHistory.created_at.asc())
-    elif sort == "risk_high":
-        query = query.order_by(desc(ScanHistory.risk_score))
-    elif sort == "risk_low":
-        query = query.order_by(ScanHistory.risk_score.asc())
-    else:
-        query = query.order_by(desc(ScanHistory.created_at))
-    total = query.count()
-    items = query.offset((page - 1) * limit).limit(limit).all()
-    return {"items": items, "page": page, "limit": limit, "total": total}
+    return {**save_scan(db, me, "qr", analyze_qr(payload.content)), "engine": "server"}
 
 
-@router.get("/history/export", dependencies=[Depends(require_history_authorization)])
-def export_history(format: str = Query("json", pattern="^(json|csv)$"), db: Session = Depends(get_db)):
-    items = db.query(ScanHistory).order_by(desc(ScanHistory.created_at)).all()
-    rows = [
-        {
-            "id": item.id,
-            "scan_type": item.scan_type,
-            "risk_score": item.risk_score,
-            "risk_category": item.risk_category,
-            "indicators": item.indicators,
-            "summary": item.summary,
-            "created_at": item.created_at.isoformat(),
-        }
-        for item in items
-    ]
-    if format == "csv":
-        output = io.StringIO()
-        writer = csv.DictWriter(output, fieldnames=["id", "scan_type", "risk_score", "risk_category", "summary", "created_at"])
-        writer.writeheader()
-        for row in rows:
-            writer.writerow({key: row[key] for key in writer.fieldnames})
-        return StreamingResponse(io.BytesIO(output.getvalue().encode("utf-8")), media_type="text/csv",
-                                 headers={"Content-Disposition": "attachment; filename=ai_guardian_history.csv"})
-    from fastapi.responses import JSONResponse
-    return JSONResponse(rows, headers={"Content-Disposition": "attachment; filename=ai_guardian_history.json"})
+# --- History ----------------------------------------------------------------
+# People who share a server share its token. Their checks are kept apart by the
+# random key of each device, and an unknown identifier looks like a foreign one.
 
-
-@router.get("/history/{scan_id}", dependencies=[Depends(require_history_authorization)])
-def history_detail(scan_id: str, db: Session = Depends(get_db)):
+def own_scan(scan_id: str, me: str = Depends(owner), db: Session = Depends(get_db)) -> ScanHistory:
     item = db.get(ScanHistory, scan_id)
-    if not item:
+    if item is None or item.owner != me:
         raise HTTPException(status_code=404, detail="Scan not found")
     return item
 
 
-@router.delete("/history/{scan_id}", status_code=204, dependencies=[Depends(require_history_authorization)])
-def delete_history(scan_id: str, db: Session = Depends(get_db)):
-    item = db.get(ScanHistory, scan_id)
-    if not item:
-        raise HTTPException(status_code=404, detail="Scan not found")
+@router.get("/history", response_model=HistoryPage)
+def history(page: int = Query(1, ge=1, le=100_000), limit: int = Query(20, ge=1, le=100),
+            scan_type: Literal["url", "email", "qr"] | None = None,
+            q: str | None = Query(None, max_length=200),
+            level: Literal["low", "elevated", "high", "unknown"] | None = None,
+            period: Literal["day", "week", "month"] | None = None,
+            sort: Literal["newest", "oldest", "risk_high", "risk_low"] = "newest",
+            me: str = Depends(owner), db: Session = Depends(get_db)):
+    items, total = find_scans(db, me, page=page, limit=limit, scan_type=scan_type, search=q,
+                              level=level, period=period, sort=sort)
+    return {"items": items, "page": page, "limit": limit, "total": total}
+
+
+@router.get("/history/export")
+def export_history(format: Literal["json", "csv"] = "json", me: str = Depends(owner),
+                   db: Session = Depends(get_db)):
+    rows = list(db.scalars(select(ScanHistory).where(ScanHistory.owner == me).order_by(ScanHistory.created_at.desc())))
+    disposition = {"Content-Disposition": f"attachment; filename=ai_guardian_history.{format}"}
+    if format == "csv":
+        return Response(export_csv(rows), media_type="text/csv; charset=utf-8", headers=disposition)
+    return JSONResponse(jsonable_encoder([HistoryItem.model_validate(row) for row in rows]),
+                        headers=disposition)
+
+
+@router.get("/history/{scan_id}", response_model=HistoryItem)
+def history_detail(item: ScanHistory = Depends(own_scan)):
+    return item
+
+
+@router.delete("/history", status_code=204)
+def clear_history(me: str = Depends(owner), db: Session = Depends(get_db)):
+    db.execute(delete(ScanHistory).where(ScanHistory.owner == me))
+    db.commit()
+
+
+@router.delete("/history/{scan_id}", status_code=204)
+def delete_history(item: ScanHistory = Depends(own_scan), db: Session = Depends(get_db)):
     db.delete(item)
     db.commit()
-    return None
 
 
-@router.get("/dashboard/statistics", dependencies=[Depends(require_history_authorization)])
-def dashboard(period: str = Query("all", pattern="^(all|day|week|month)$"),
-              db: Session = Depends(get_db)):
-    base_query = db.query(ScanHistory)
-    if period != "all":
-        days = {"day": 1, "week": 7, "month": 30}[period]
-        base_query = base_query.filter(ScanHistory.created_at >= datetime.now(timezone.utc) - timedelta(days=days))
-    total = base_query.count()
-    threats = base_query.filter(ScanHistory.risk_score >= 40).count()
-    safe = base_query.filter(ScanHistory.risk_score < 20).count()
-    suspicious = base_query.filter(ScanHistory.risk_score >= 20).count()
-    last = base_query.order_by(desc(ScanHistory.created_at)).first()
-    categories = base_query.with_entities(ScanHistory.risk_category, func.count(ScanHistory.id)).group_by(
-        ScanHistory.risk_category).all()
-    score = 100 - round(threats * 100 / max(total, 1))
-    return {
-        "period": period, "security_score": max(0, score), "total_scans": total, "threats_detected": threats,
-        "safe_scans": safe, "suspicious_scans": suspicious,
-        "security_score_formula": "100 - rounded percentage of scans with risk_score >= 40",
-        "threat_distribution": [{"category": category, "count": count} for category, count in categories],
-        "recommendations": ["Review high-risk findings.", "Keep software updated.", "Use unique passwords."],
-        "last_scan_timestamp": last.created_at if last else None,
-    }
+@router.get("/dashboard/statistics")
+def dashboard(period: Literal["all", "day", "week", "month"] = "all",
+              utc_offset: int = Query(0, ge=-840, le=840, description="Client offset in minutes"),
+              me: str = Depends(owner), db: Session = Depends(get_db)):
+    return statistics(db, me, period, utc_offset)
 
+
+# --- Assistant --------------------------------------------------------------
 
 @router.post("/assistant/chat")
 def assistant_chat(payload: AssistantRequest, request: Request):
-    limit = int(os.getenv("AI_RATE_LIMIT_PER_MINUTE", "20"))
-    key = request.client.host if request.client else "unknown"
-    now = time.monotonic()
-    window = _assistant_requests[key]
-    while window and now - window[0] > 60:
-        window.popleft()
-    if len(window) >= limit:
-        raise HTTPException(status_code=429, detail="AI assistant rate limit exceeded")
-    window.append(now)
+    _limit(_assistant_requests, request, "chat", env_int("AI_RATE_LIMIT_PER_MINUTE", 20, 1))
     try:
-        return get_assistant_provider().chat(payload.message)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return get_assistant_provider().chat(
+            payload.message, [turn.model_dump() for turn in payload.history], payload.language)
+    except AssistantError as exc:
+        return JSONResponse(
+            {"detail": str(exc), "code": exc.code, "provider_message": exc.provider_message},
+            status_code=exc.status_code)
+
+
+@router.post("/assistant/diagnostics")
+def assistant_diagnostics(request: Request, language: Literal["uk", "en"] = "uk"):
+    """Asks Gemini five real questions, so it is limited more strictly than the chat."""
+    _limit(_assistant_requests, request, "diagnostics", 3)
+    return diagnose_gemini(language)
 
 
 @router.get("/assistant/providers")
 def assistant_providers():
-    provider = os.getenv("AI_PROVIDER", "local").lower()
+    active = active_provider_name()
     providers = [
-        {"name": "local", "available": True, "configured": provider == "local"},
-        {"name": "ollama", "available": False, "configured": provider == "ollama"},
-        {"name": "openai", "available": bool(os.getenv("OPENAI_API_KEY")), "configured": provider == "openai"},
+        {"name": "local", "available": True, "configured": active == "local"},
+        {"name": "gemini", "available": gemini.is_configured(), "configured": active == "gemini",
+         "selected_model": gemini.model_name()},
+        {"name": "ollama", "available": False, "configured": active == "ollama"},
+        {"name": "openai", "available": bool((os.getenv("OPENAI_API_KEY") or "").strip()),
+         "configured": active == "openai"},
     ]
-    from app.services.ai_assistant import OllamaAssistant
-    if provider == "ollama":
-        providers[1] = OllamaAssistant().status()
-        providers[1]["name"] = "ollama"
-        providers[1]["configured"] = True
-    return {"active_provider": provider, "providers": providers}
+    if active == "ollama":
+        providers[2] = {**providers[2], **OllamaAssistant().status()}
+    return {"active_provider": active, "providers": providers}
 
 
 @router.get("/assistant/models/ollama")
 def ollama_models():
-    from app.services.ai_assistant import OllamaAssistant
     return OllamaAssistant().status()
 
 
-_progress = LearningProgress()
+# --- Learning ---------------------------------------------------------------
+
+# The same lessons as in apps/mobile/assets/data/lessons.json.
+LESSONS = [
+    ("cyber-basics", "Cybersecurity basics", "Основи кібербезпеки", "beginner"),
+    ("phishing", "Phishing awareness", "Як розпізнати фішинг", "beginner"),
+    ("scam-sites", "Scam websites", "Шахрайські сайти", "beginner"),
+    ("passwords", "Password security", "Безпека паролів", "beginner"),
+    ("two-factor", "Two-factor protection", "Двофакторний захист", "beginner"),
+    ("mail-safety", "Safe mail and attachments", "Безпека пошти та вкладень", "beginner"),
+    ("social-media", "Safety in social networks", "Безпека в соцмережах", "beginner"),
+    ("phone-basics", "Smartphone safety basics", "Основи безпеки смартфона", "beginner"),
+    ("safe-browsing", "Safe browsing", "Безпечний перегляд", "beginner"),
+    ("url-analysis", "URL analysis, forged domains and Punycode", "Аналіз URL, підроблені домени та Punycode", "intermediate"),
+    ("qr-safety", "QR code safety", "Безпека QR-кодів", "intermediate"),
+    ("mail-headers", "Mail headers, SPF, DKIM and DMARC", "Заголовки листів, SPF, DKIM і DMARC", "intermediate"),
+    ("phone-scams", "Social engineering: calls and messengers", "Соціальна інженерія: дзвінки та месенджери", "intermediate"),
+    ("public-networks", "Public Wi-Fi, DNS and DoH", "Публічні Wi-Fi, DNS і DoH", "intermediate"),
+    ("malware", "Malicious software", "Шкідливі програми", "intermediate"),
+    ("windows-safety", "Windows security", "Безпека Windows", "intermediate"),
+    ("android-permissions", "Android permissions", "Дозволи Android", "intermediate"),
+    ("password-managers", "Password managers and passkeys", "Менеджери паролів і Passkeys", "intermediate"),
+    ("oauth-safety", "Signing in safely with Google and others", "Безпечний вхід через Google та інші сервіси", "intermediate"),
+    ("phishing-domains", "In-depth analysis of phishing domains", "Глибокий аналіз фішингових доменів", "advanced"),
+    ("http-tls", "HTTP headers and TLS certificates", "HTTP-заголовки та TLS-сертифікати", "advanced"),
+    ("forensics", "Basics of digital forensics", "Основи цифрової криміналістики", "advanced"),
+    ("windows-processes", "Processes and network connections of Windows", "Процеси та мережеві з’єднання Windows", "advanced"),
+    ("traffic-analysis", "Basics of network traffic analysis", "Основи аналізу мережевого трафіку", "advanced"),
+    ("siem-detection", "SIEM and threat detection", "SIEM і виявлення загроз", "advanced"),
+    ("ransomware", "Countering ransomware", "Протидія програмам-вимагачам", "advanced"),
+    ("threat-intelligence", "Threat intelligence and attack analysis", "Threat Intelligence та аналіз атак", "advanced"),
+    ("api-oauth", "Security of APIs, OAuth and tokens", "Безпека API, OAuth і токенів", "advanced"),
+    ("threat-modeling", "Threat modelling and infrastructure protection", "Моделювання загроз і захист інфраструктури", "advanced"),
+    ("incident-response", "Incident response", "Реагування на інциденти", "advanced"),
+    ("cloud-security", "Security of cloud services", "Безпека хмарних сервісів", "advanced"),
+]
 
 
 @router.get("/learning/lessons")
 def learning_lessons():
     return [
-        {"id": "phishing", "title": "Phishing awareness", "localized_title": {"uk": "Усвідомлення фішингу", "en": "Phishing awareness"}, "level": "beginner"},
-        {"id": "passwords", "title": "Password security", "localized_title": {"uk": "Безпека паролів", "en": "Password security"}, "level": "beginner"},
-        {"id": "safe-browsing", "title": "Safe browsing", "localized_title": {"uk": "Безпечний перегляд", "en": "Safe browsing"}, "level": "intermediate"},
-        {"id": "qr-safety", "title": "QR code safety", "localized_title": {"uk": "Безпека QR-кодів", "en": "QR code safety"}, "level": "beginner"},
+        {"id": lesson_id, "title": english, "localized_title": {"uk": ukrainian, "en": english}, "level": level}
+        for lesson_id, english, ukrainian, level in LESSONS
     ]
 
 
-@router.get("/learning/progress")
-def get_progress():
-    return _progress
+@router.get("/learning/progress", response_model=LearningProgress)
+def get_progress(me: str = Depends(owner), db: Session = Depends(get_db)):
+    return db.get(LearningProgressRow, me) or LearningProgress()
 
 
-@router.post("/learning/progress")
-def update_progress(progress: LearningProgress):
-    global _progress
-    _progress = progress
-    return _progress
+@router.post("/learning/progress", response_model=LearningProgress)
+def update_progress(progress: LearningProgress, me: str = Depends(owner), db: Session = Depends(get_db)):
+    row = db.merge(LearningProgressRow(
+        id=me,
+        completed_lessons=list(dict.fromkeys(progress.completed_lessons)),
+        quiz_results=progress.quiz_results,
+    ))
+    db.commit()
+    return row
 
 
 @router.get("/settings")
 def settings():
-    return {"language": "uk", "theme": "dark", "retention_days": 365}
+    return {"language": "uk", "theme": "dark", "retention_days": retention_days()}

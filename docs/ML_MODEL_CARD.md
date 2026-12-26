@@ -38,6 +38,8 @@ probabilistic and is not a verified threat confirmation.
 
 - The model uses URL structure features, not page reputation or live DNS verdicts.
 - Preprocessing must remain identical to `extract_url_features()` at inference.
+- Every legitimate training address is a home page. Inference scores the scheme and
+  the host only; with a path the output would be meaningless.
 - Published metrics are dataset-specific and may degrade on other populations.
 - Malformed or unknown URLs must not be classified as confirmed phishing.
 - Model file: `backend/models/phishing-v1/phishing-model.joblib`

@@ -12,13 +12,14 @@ Do not invent example statistics.
 
 ## 3. URL scanning — 1 minute
 
-Enter `https://example.com/login`.
-Explain that HTTPS alone is not proof of safety.
-Show rule-based indicators and any ML disclosure.
+Enter `https://paypa1-secure.com/login` and show the signs of an imitated brand.
+Then enter `https://example.com/login`: the result is "could not determine".
+Explain that HTTPS and the absence of signs are not proof of safety.
 
 ## 4. QR Scanner — 1 minute
 
-Upload a harmless QR image or decode plain text in the preview.
+On Windows, take a screenshot of a QR code with Win + Shift + S and paste it.
+On Android, use the camera.
 Show that plain or unknown content receives `UNKNOWN`, not `SAFE`.
 Explain that no URL is opened automatically.
 
@@ -45,8 +46,8 @@ State the test metrics and that probabilities are not confirmed threats.
 
 ## 9. Security mechanisms — 30 seconds
 
-Mention private-IP and SSRF rejection, 1 MiB request limit, rate limiting,
-production bearer configuration, and loopback Docker binding.
+Turn off the internet and repeat a check: it works on the device.
+For the server, mention private-address rejection, limits, and the access token.
 
 ## 10. Conclusion — 30 seconds
 

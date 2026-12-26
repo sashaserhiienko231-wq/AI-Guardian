@@ -185,8 +185,8 @@ Win32Window::MessageHandler(HWND hwnd,
           MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
       const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
       const double scale_factor = dpi / 96.0;
-      limits->ptMinTrackSize.x = Scale(960, scale_factor);
-      limits->ptMinTrackSize.y = Scale(640, scale_factor);
+      limits->ptMinTrackSize.x = Scale(480, scale_factor);
+      limits->ptMinTrackSize.y = Scale(560, scale_factor);
       return 0;
     }
 

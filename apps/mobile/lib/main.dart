@@ -1,11 +1,21 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app_shell.dart';
 import 'app/design_system.dart';
+import 'app/mail.dart';
+import 'app/motion.dart';
 import 'app/providers.dart';
+import 'app/strings.dart';
 import 'screens/assistant_page.dart';
 import 'screens/dashboard_page.dart';
 import 'screens/history_page.dart';
@@ -15,67 +25,190 @@ import 'screens/process_safety_page.dart';
 import 'screens/qr_scanner_page.dart';
 import 'screens/scanner_pages.dart';
 import 'screens/settings_page.dart';
+import 'services/assistant_guide.dart';
+import 'services/device_history.dart';
+import 'services/lessons.dart';
+import 'services/secret_store.dart';
+import 'services/security_engine.dart';
+import 'services/settings_file.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final preferences = await SharedPreferences.getInstance();
-  runApp(
-    ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
-      child: const AiGuardianApp(),
-    ),
+  try {
+    final container = await createContainer();
+    runApp(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AiGuardianApp(),
+      ),
+    );
+  } on Object catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'AI Guardian',
+        context: ErrorDescription('while starting the application'),
+      ),
+    );
+    runApp(const _StartupFailure());
+  }
+}
+
+/// Loads everything the first screen needs, so it opens without placeholders.
+///
+/// An integration test passes its own [historyFolder] to leave the saved checks
+/// of the person alone.
+Future<ProviderContainer> createContainer({Directory? historyFolder}) async {
+  const secrets = SystemSecretStore();
+  await _repairSettings();
+  final (preferences, engine, guide, lessons, history, token, key) = await (
+    SharedPreferences.getInstance(),
+    SecurityEngine.load(rootBundle),
+    AssistantGuide.load(rootBundle),
+    Lesson.load(rootBundle),
+    _openHistory(historyFolder),
+    _readToken(secrets),
+    _readDeviceKey(secrets),
+  ).wait;
+  await history.deleteOlderThan(
+    preferences.getInt(RetentionController.key) ?? 0,
+  );
+  return ProviderContainer(
+    overrides: [
+      sharedPreferencesProvider.overrideWithValue(preferences),
+      secretStoreProvider.overrideWithValue(secrets),
+      startupTokenProvider.overrideWithValue(token),
+      startupDeviceKeyProvider.overrideWithValue(key),
+      securityEngineProvider.overrideWithValue(engine),
+      assistantGuideProvider.overrideWithValue(guide),
+      lessonsProvider.overrideWithValue(lessons),
+      deviceHistoryProvider.overrideWithValue(history),
+    ],
   );
 }
 
+/// A failure here is only reported: the settings may be readable all the same.
+Future<void> _repairSettings() async {
+  if (kIsWeb || !(Platform.isWindows || Platform.isLinux)) return;
+  try {
+    await repairSettings(await getApplicationSupportDirectory());
+  } on FileSystemException catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'AI Guardian',
+        context: ErrorDescription('while checking the settings file'),
+      ),
+    );
+  }
+}
+
+Future<DeviceHistory> _openHistory(Directory? folder) async {
+  if (kIsWeb) return DeviceHistory.inMemory();
+  final directory = folder ?? await getApplicationSupportDirectory();
+  return DeviceHistory.open(await Directory(directory.path).create());
+}
+
+/// The checks do not depend on the token, so a locked or damaged key store
+/// only means that the token has to be entered again.
+Future<String> _readToken(SecretStore secrets) async {
+  try {
+    return await secrets.read();
+  } on Exception catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'AI Guardian',
+        context: ErrorDescription('while reading the access token'),
+      ),
+    );
+    return '';
+  }
+}
+
+/// Without the key store a new key is used until the application is closed.
+Future<String> _readDeviceKey(SecretStore secrets) async {
+  try {
+    final saved = await secrets.readDeviceKey();
+    if (saved.isNotEmpty) return saved;
+    final key = SecretStore.newDeviceKey();
+    await secrets.writeDeviceKey(key);
+    return key;
+  } on Exception catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'AI Guardian',
+        context: ErrorDescription('while reading the key of this device'),
+      ),
+    );
+    return SecretStore.newDeviceKey();
+  }
+}
+
 GoRouter _createRouter() => GoRouter(
-  initialLocation: '/dashboard',
+  initialLocation: AppShell.home,
+  onException: (_, state, router) => router.go(AppShell.home),
   routes: [
     ShellRoute(
       builder: (context, state, child) =>
           AppShell(location: state.uri.path, child: child),
       routes: [
-        _route('/dashboard', const DashboardPage()),
-        _route('/link', const UrlScannerPage()),
-        _route('/email', const EmailPage()),
-        _route('/qr', const QrScannerPage()),
-        _route('/password', const PasswordPage()),
-        _route('/assistant', const AssistantPage()),
-        _route('/history', const HistoryPage()),
-        _route('/learning', const LearningPage()),
-        _route('/settings', const SettingsPage()),
-        _route('/processes', const ProcessSafetyPage()),
+        _route('/dashboard', (_) => const DashboardPage()),
+        _route(
+          '/link',
+          (state) => UrlScannerPage(initialUrl: state.extra as String?),
+        ),
+        _route('/email', (_) => const EmailPage()),
+        _route('/qr', (_) => const QrScannerPage()),
+        _route('/password', (_) => const PasswordPage()),
+        _route('/assistant', (_) => const AssistantPage()),
+        _route('/history', (_) => const HistoryPage()),
+        _route('/learning', (_) => const LearningPage()),
+        _route('/settings', (_) => const SettingsPage()),
+        _route('/processes', (_) => const ProcessSafetyPage()),
       ],
     ),
   ],
 );
 
-GoRoute _route(String path, Widget child) => GoRoute(
-  path: path,
-  pageBuilder: (context, state) => CustomTransitionPage<void>(
-    key: state.pageKey,
-    child: child,
-    transitionDuration: const Duration(milliseconds: 220),
-    reverseTransitionDuration: const Duration(milliseconds: 160),
-    transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      if (MediaQuery.disableAnimationsOf(context)) return child;
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.012),
-            end: Offset.zero,
-          ).animate(curved),
-          child: child,
+GoRoute _route(String path, Widget Function(GoRouterState state) builder) =>
+    GoRoute(
+      path: path,
+      pageBuilder: (context, state) => CustomTransitionPage<void>(
+        key: state.pageKey,
+        child: builder(state),
+        transitionDuration: Motion.of(
+          context,
+          const Duration(milliseconds: 240),
         ),
-      );
-    },
-  ),
-);
+        reverseTransitionDuration: Motion.of(
+          context,
+          const Duration(milliseconds: 120),
+        ),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (Motion.reduced(context)) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.018, 0),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
 
 class AiGuardianApp extends ConsumerStatefulWidget {
   const AiGuardianApp({super.key});
@@ -95,14 +228,54 @@ class _AiGuardianAppState extends ConsumerState<AiGuardianApp> {
 
   @override
   Widget build(BuildContext context) {
-    final themeMode = ref.watch(themeModeProvider);
+    final ukrainian = ref.watch(localeProvider);
+    // The mail check must run on every screen, not only on its own.
+    ref.listen(mailProvider, (_, _) {});
+    final reduceMotion = ref.watch(reduceMotionProvider);
     return MaterialApp.router(
       title: 'AI Guardian',
       debugShowCheckedModeBanner: false,
-      theme: GuardianTheme.light(),
-      darkTheme: GuardianTheme.dark(),
-      themeMode: themeMode,
+      theme: GuardianTheme.light,
+      darkTheme: GuardianTheme.dark,
+      themeMode: ref.watch(darkThemeProvider)
+          ? ThemeMode.dark
+          : ThemeMode.light,
+      locale: Locale(ukrainian ? 'uk' : 'en'),
+      supportedLocales: const [Locale('uk'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: _router,
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            disableAnimations: media.disableAnimations || reduceMotion,
+          ),
+          // For the navigation bar, and for the wide layout without an app bar.
+          child: AnnotatedRegion(
+            value: Theme.of(context).appBarTheme.systemOverlayStyle!,
+            child: child!,
+          ),
+        );
+      },
     );
   }
+}
+
+class _StartupFailure extends StatelessWidget {
+  const _StartupFailure();
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: GuardianTheme.dark,
+    home: Scaffold(
+      body: EmptyState(
+        icon: Icons.error_outline_rounded,
+        title: 'AI Guardian',
+        message:
+            '${const AppStrings(true).startupFailed}\n\n'
+            '${const AppStrings(false).startupFailed}',
+      ),
+    ),
+  );
 }

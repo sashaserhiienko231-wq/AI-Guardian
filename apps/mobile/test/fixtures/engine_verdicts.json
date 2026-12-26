@@ -1,0 +1,3483 @@
+{
+ "urls": [
+  {
+   "input": "https://example.com",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": " https://example.com/path?q=1#top ",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "http://example.com/login",
+   "expected": {
+    "score": 18,
+    "category": "UNKNOWN",
+    "codes": [
+     "NO_TLS"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS",
+     "PREFER_HTTPS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "http://example.com",
+    "phishing": 0.999909
+   }
+  },
+  {
+   "input": "HTTPS://EXAMPLE.COM/",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "https://example.com.",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "https://example.com:443/",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "http://example.com:80/",
+   "expected": {
+    "score": 18,
+    "category": "UNKNOWN",
+    "codes": [
+     "NO_TLS"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS",
+     "PREFER_HTTPS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "http://example.com",
+    "phishing": 0.999909
+   }
+  },
+  {
+   "input": "https://example.com:8443/",
+   "expected": {
+    "error": "NONSTANDARD_PORT"
+   },
+   "model": null
+  },
+  {
+   "input": "https://example.com:99999/",
+   "expected": {
+    "error": "INVALID_PORT"
+   },
+   "model": null
+  },
+  {
+   "input": "https://example.com:abc/",
+   "expected": {
+    "error": "INVALID_PORT"
+   },
+   "model": null
+  },
+  {
+   "input": "ftp://example.com",
+   "expected": {
+    "error": "UNSUPPORTED_SCHEME"
+   },
+   "model": null
+  },
+  {
+   "input": "javascript:alert(1)",
+   "expected": {
+    "error": "UNSUPPORTED_SCHEME"
+   },
+   "model": null
+  },
+  {
+   "input": "example.com",
+   "expected": {
+    "error": "UNSUPPORTED_SCHEME"
+   },
+   "model": null
+  },
+  {
+   "input": "",
+   "expected": {
+    "error": "EMPTY_URL"
+   },
+   "model": null
+  },
+  {
+   "input": "https://",
+   "expected": {
+    "error": "INVALID_HOST"
+   },
+   "model": null
+  },
+  {
+   "input": "https:///path",
+   "expected": {
+    "error": "INVALID_HOST"
+   },
+   "model": null
+  },
+  {
+   "input": "https://localhost/",
+   "expected": {
+    "error": "PRIVATE_ADDRESS"
+   },
+   "model": null
+  },
+  {
+   "input": "https://printer.local/",
+   "expected": {
+    "error": "PRIVATE_ADDRESS"
+   },
+   "model": null
+  },
+  {
+   "input": "http://192.168.1.1/",
+   "expected": {
+    "error": "PRIVATE_ADDRESS"
+   },
+   "model": null
+  },
+  {
+   "input": "http://10.0.0.1/",
+   "expected": {
+    "error": "PRIVATE_ADDRESS"
+   },
+   "model": null
+  },
+  {
+   "input": "http://127.0.0.1/",
+   "expected": {
+    "error": "PRIVATE_ADDRESS"
+   },
+   "model": null
+  },
+  {
+   "input": "http://169.254.1.1/",
+   "expected": {
+    "error": "PRIVATE_ADDRESS"
+   },
+   "model": null
+  },
+  {
+   "input": "http://100.64.0.1/",
+   "expected": {
+    "error": "PRIVATE_ADDRESS"
+   },
+   "model": null
+  },
+  {
+   "input": "http://8.8.8.8/login",
+   "expected": {
+    "score": 53,
+    "category": "Medium",
+    "codes": [
+     "IP_HOST",
+     "NO_TLS"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS",
+     "PREFER_HTTPS"
+    ],
+    "target": "8.8.8.8"
+   },
+   "model": {
+    "evaluated": "http://8.8.8.8",
+    "phishing": 1.0
+   }
+  },
+  {
+   "input": "http://224.0.0.1/",
+   "expected": {
+    "error": "PRIVATE_ADDRESS"
+   },
+   "model": null
+  },
+  {
+   "input": "http://[::1]/",
+   "expected": {
+    "error": "PRIVATE_ADDRESS"
+   },
+   "model": null
+  },
+  {
+   "input": "http://[2001:4860:4860::8888]/",
+   "expected": {
+    "score": 53,
+    "category": "Medium",
+    "codes": [
+     "IP_HOST",
+     "NO_TLS"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS",
+     "PREFER_HTTPS"
+    ],
+    "target": "2001:4860:4860::8888"
+   },
+   "model": {
+    "evaluated": "http://2001:4860:4860::8888",
+    "phishing": 1.0
+   }
+  },
+  {
+   "input": "http://[fe80::1]/",
+   "expected": {
+    "error": "PRIVATE_ADDRESS"
+   },
+   "model": null
+  },
+  {
+   "input": "http://[fc00::1]/",
+   "expected": {
+    "error": "PRIVATE_ADDRESS"
+   },
+   "model": null
+  },
+  {
+   "input": "http://[::ffff:10.0.0.1]/",
+   "expected": {
+    "error": "PRIVATE_ADDRESS"
+   },
+   "model": null
+  },
+  {
+   "input": "http://256.1.1.1/",
+   "expected": {
+    "error": "INVALID_HOST"
+   },
+   "model": null
+  },
+  {
+   "input": "http://2130706433/",
+   "expected": {
+    "error": "INVALID_HOST"
+   },
+   "model": null
+  },
+  {
+   "input": "https://a..b.com/",
+   "expected": {
+    "error": "INVALID_HOST"
+   },
+   "model": null
+  },
+  {
+   "input": "https://-bad.com/",
+   "expected": {
+    "error": "INVALID_HOST"
+   },
+   "model": null
+  },
+  {
+   "input": "https://exa_mple.com/",
+   "expected": {
+    "error": "INVALID_HOST"
+   },
+   "model": null
+  },
+  {
+   "input": "https://example.c/",
+   "expected": {
+    "error": "INVALID_HOST"
+   },
+   "model": null
+  },
+  {
+   "input": "https://user:pass@example.com/",
+   "expected": {
+    "score": 60,
+    "category": "Medium",
+    "codes": [
+     "USERINFO_DECEPTION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": null
+  },
+  {
+   "input": "https://paypal.com@evil-host.net/login",
+   "expected": {
+    "score": 60,
+    "category": "Medium",
+    "codes": [
+     "USERINFO_DECEPTION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "evil-host.net"
+   },
+   "model": null
+  },
+  {
+   "input": "https://@example.com/",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "https://paypal.com%40evil.net/",
+   "expected": {
+    "error": "INVALID_HOST"
+   },
+   "model": null
+  },
+  {
+   "input": "https://bit.ly/abc",
+   "expected": {
+    "score": 25,
+    "category": "Low",
+    "codes": [
+     "SHORTENER"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "bit.ly"
+   },
+   "model": {
+    "evaluated": "https://bit.ly",
+    "phishing": 0.01109
+   }
+  },
+  {
+   "input": "https://secure.login.a.b.c.example.com/",
+   "expected": {
+    "score": 32,
+    "category": "Low",
+    "codes": [
+     "EXCESSIVE_SUBDOMAINS",
+     "SUSPICIOUS_KEYWORD"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "secure.login.a.b.c.example.com"
+   },
+   "model": {
+    "evaluated": "https://secure.login.a.b.c.example.com",
+    "phishing": 0.136559
+   }
+  },
+  {
+   "input": "https://файл.укр/",
+   "expected": {
+    "score": 18,
+    "category": "UNKNOWN",
+    "codes": [
+     "UNICODE_DOMAIN"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "xn--80asg7a.xn--j1amh"
+   },
+   "model": {
+    "evaluated": "https://файл.укр",
+    "phishing": 0.014167
+   }
+  },
+  {
+   "input": "https://приклад.укр/login",
+   "expected": {
+    "score": 18,
+    "category": "UNKNOWN",
+    "codes": [
+     "UNICODE_DOMAIN"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "xn--80aikifvh.xn--j1amh"
+   },
+   "model": {
+    "evaluated": "https://приклад.укр",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "https://münchen.de/",
+   "expected": {
+    "score": 18,
+    "category": "UNKNOWN",
+    "codes": [
+     "UNICODE_DOMAIN"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "xn--mnchen-3ya.de"
+   },
+   "model": {
+    "evaluated": "https://münchen.de",
+    "phishing": 0.018082
+   }
+  },
+  {
+   "input": "https://xn--e1afmkfd.example.com/",
+   "expected": {
+    "score": 30,
+    "category": "Low",
+    "codes": [
+     "PUNYCODE"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "xn--e1afmkfd.example.com"
+   },
+   "model": {
+    "evaluated": "https://xn--e1afmkfd.example.com",
+    "phishing": 0.999626
+   }
+  },
+  {
+   "input": "https://раураl.com/",
+   "expected": {
+    "score": 63,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION",
+     "UNICODE_DOMAIN"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "xn--l-7sba6dbr.com"
+   },
+   "model": {
+    "evaluated": "https://раураl.com",
+    "phishing": 0.018082
+   }
+  },
+  {
+   "input": "https://аpple.com/",
+   "expected": {
+    "score": 63,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION",
+     "UNICODE_DOMAIN"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "xn--pple-43d.com"
+   },
+   "model": {
+    "evaluated": "https://аpple.com",
+    "phishing": 0.016007
+   }
+  },
+  {
+   "input": "https://xn--pple-43d.com/",
+   "expected": {
+    "score": 75,
+    "category": "High",
+    "codes": [
+     "BRAND_IMPERSONATION",
+     "PUNYCODE"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "xn--pple-43d.com"
+   },
+   "model": {
+    "evaluated": "https://xn--pple-43d.com",
+    "phishing": 0.999939
+   }
+  },
+  {
+   "input": "https://gооgle.com/",
+   "expected": {
+    "score": 63,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION",
+     "UNICODE_DOMAIN"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "xn--ggle-55da.com"
+   },
+   "model": {
+    "evaluated": "https://gооgle.com",
+    "phishing": 0.018082
+   }
+  },
+  {
+   "input": "https://paypa1.com/",
+   "expected": {
+    "score": 45,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "paypa1.com"
+   },
+   "model": {
+    "evaluated": "https://paypa1.com",
+    "phishing": 0.065764
+   }
+  },
+  {
+   "input": "https://paypal-login.top/",
+   "expected": {
+    "score": 67,
+    "category": "High",
+    "codes": [
+     "BRAND_IMPERSONATION",
+     "SUSPICIOUS_KEYWORD",
+     "RISKY_TLD"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "paypal-login.top"
+   },
+   "model": {
+    "evaluated": "https://paypal-login.top",
+    "phishing": 0.323281
+   }
+  },
+  {
+   "input": "https://arnazon.com/",
+   "expected": {
+    "score": 45,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "arnazon.com"
+   },
+   "model": {
+    "evaluated": "https://arnazon.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "https://privat24-bonus.xyz/",
+   "expected": {
+    "score": 67,
+    "category": "High",
+    "codes": [
+     "BRAND_IMPERSONATION",
+     "SUSPICIOUS_KEYWORD",
+     "RISKY_TLD"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "privat24-bonus.xyz"
+   },
+   "model": {
+    "evaluated": "https://privat24-bonus.xyz",
+    "phishing": 0.796725
+   }
+  },
+  {
+   "input": "https://google.co.uk/",
+   "expected": {
+    "score": 0,
+    "category": "Safe",
+    "codes": [],
+    "actions": [
+     "NO_SECRETS"
+    ],
+    "target": "google.co.uk"
+   },
+   "model": {
+    "evaluated": "https://google.co.uk",
+    "phishing": 0.011015
+   }
+  },
+  {
+   "input": "https://www.amazon.de/",
+   "expected": {
+    "score": 0,
+    "category": "Safe",
+    "codes": [],
+    "actions": [
+     "NO_SECRETS"
+    ],
+    "target": "www.amazon.de"
+   },
+   "model": {
+    "evaluated": "https://www.amazon.de",
+    "phishing": 0.012451
+   }
+  },
+  {
+   "input": "https://amazon.xyz/",
+   "expected": {
+    "score": 55,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION",
+     "RISKY_TLD"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "amazon.xyz"
+   },
+   "model": {
+    "evaluated": "https://amazon.xyz",
+    "phishing": 0.018082
+   }
+  },
+  {
+   "input": "https://pineapple.com/",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "pineapple.com"
+   },
+   "model": {
+    "evaluated": "https://pineapple.com",
+    "phishing": 0.026018
+   }
+  },
+  {
+   "input": "https://login.microsoftonline.com/",
+   "expected": {
+    "score": 0,
+    "category": "Safe",
+    "codes": [],
+    "actions": [
+     "NO_SECRETS"
+    ],
+    "target": "login.microsoftonline.com"
+   },
+   "model": {
+    "evaluated": "https://login.microsoftonline.com",
+    "phishing": 0.236283
+   }
+  },
+  {
+   "input": "https://sites.google.com/view/x",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "USER_CONTENT_HOST"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "sites.google.com"
+   },
+   "model": {
+    "evaluated": "https://sites.google.com",
+    "phishing": 0.017961
+   }
+  },
+  {
+   "input": "https://paypal-help.github.io/",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "USER_CONTENT_HOST"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "paypal-help.github.io"
+   },
+   "model": {
+    "evaluated": "https://paypal-help.github.io",
+    "phishing": 0.070318
+   }
+  },
+  {
+   "input": "https://docs.google.com/forms/d/1",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "USER_CONTENT_HOST"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "docs.google.com"
+   },
+   "model": {
+    "evaluated": "https://docs.google.com",
+    "phishing": 0.0159
+   }
+  },
+  {
+   "input": "https://example.com/setup.exe",
+   "expected": {
+    "score": 25,
+    "category": "Low",
+    "codes": [
+     "DANGEROUS_FILE"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "https://example.com/a%2Eexe",
+   "expected": {
+    "score": 25,
+    "category": "Low",
+    "codes": [
+     "DANGEROUS_FILE"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "https://example.com/readme.txt",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "https://example.com/file.apk?x=1",
+   "expected": {
+    "score": 25,
+    "category": "Low",
+    "codes": [
+     "DANGEROUS_FILE"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "https://site.com/?next=https://evil.com",
+   "expected": {
+    "score": 22,
+    "category": "Low",
+    "codes": [
+     "REDIRECT_PARAM"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "site.com"
+   },
+   "model": {
+    "evaluated": "https://site.com",
+    "phishing": 0.014167
+   }
+  },
+  {
+   "input": "https://site.com/?u=https%3A%2F%2Fevil.com",
+   "expected": {
+    "score": 22,
+    "category": "Low",
+    "codes": [
+     "REDIRECT_PARAM"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "site.com"
+   },
+   "model": {
+    "evaluated": "https://site.com",
+    "phishing": 0.014167
+   }
+  },
+  {
+   "input": "https://site.com/?q=http",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "site.com"
+   },
+   "model": {
+    "evaluated": "https://site.com",
+    "phishing": 0.014167
+   }
+  },
+  {
+   "input": "https://free-prize.click/",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "RISKY_TLD"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "free-prize.click"
+   },
+   "model": {
+    "evaluated": "https://free-prize.click",
+    "phishing": 0.079366
+   }
+  },
+  {
+   "input": "https://www.paypal.com/signin",
+   "expected": {
+    "score": 0,
+    "category": "Safe",
+    "codes": [],
+    "actions": [
+     "NO_SECRETS"
+    ],
+    "target": "www.paypal.com"
+   },
+   "model": {
+    "evaluated": "https://www.paypal.com",
+    "phishing": 0.014072
+   }
+  },
+  {
+   "input": "https://medium.com/@author/story",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "medium.com"
+   },
+   "model": {
+    "evaluated": "https://medium.com",
+    "phishing": 0.018082
+   }
+  },
+  {
+   "input": "https://steamcommunlty.com/",
+   "expected": {
+    "score": 45,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "steamcommunlty.com"
+   },
+   "model": {
+    "evaluated": "https://steamcommunlty.com",
+    "phishing": 0.047308
+   }
+  },
+  {
+   "input": "https://monobank.ua/",
+   "expected": {
+    "score": 0,
+    "category": "Safe",
+    "codes": [],
+    "actions": [
+     "NO_SECRETS"
+    ],
+    "target": "monobank.ua"
+   },
+   "model": {
+    "evaluated": "https://monobank.ua",
+    "phishing": 0.103555
+   }
+  },
+  {
+   "input": "https://novaposhta-pay.com.ua/",
+   "expected": {
+    "score": 45,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "novaposhta-pay.com.ua"
+   },
+   "model": {
+    "evaluated": "https://novaposhta-pay.com.ua",
+    "phishing": 0.070318
+   }
+  },
+  {
+   "input": "https://goo.gl/abc",
+   "expected": {
+    "score": 25,
+    "category": "Low",
+    "codes": [
+     "SHORTENER"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "goo.gl"
+   },
+   "model": {
+    "evaluated": "https://goo.gl",
+    "phishing": 0.01109
+   }
+  },
+  {
+   "input": "https://t.me/channel",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "USER_CONTENT_HOST"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "t.me"
+   },
+   "model": {
+    "evaluated": "https://t.me",
+    "phishing": 0.008675
+   }
+  },
+  {
+   "input": "https://faceb00k.com/",
+   "expected": {
+    "score": 45,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "faceb00k.com"
+   },
+   "model": {
+    "evaluated": "https://faceb00k.com",
+    "phishing": 0.20868
+   }
+  },
+  {
+   "input": "https://verify-account.example.org/",
+   "expected": {
+    "score": 12,
+    "category": "UNKNOWN",
+    "codes": [
+     "SUSPICIOUS_KEYWORD"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "verify-account.example.org"
+   },
+   "model": {
+    "evaluated": "https://verify-account.example.org",
+    "phishing": 0.811945
+   }
+  },
+  {
+   "input": "https://example.com/?a=1&redirect=http%3a//x.com",
+   "expected": {
+    "score": 22,
+    "category": "Low",
+    "codes": [
+     "REDIRECT_PARAM"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "https://example.com/%zz",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "https://ex ample.com/",
+   "expected": {
+    "error": "INVALID_HOST"
+   },
+   "model": null
+  },
+  {
+   "input": "https://example.com/a b",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   },
+   "model": {
+    "evaluated": "https://example.com",
+    "phishing": 0.02042
+   }
+  },
+  {
+   "input": "https://finance.yahoo.com/quote/AAPL",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "finance.yahoo.com"
+   },
+   "model": {
+    "evaluated": "https://finance.yahoo.com",
+    "phishing": 0.020284
+   }
+  },
+  {
+   "input": "https://uk.finance.yahoo.com/",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "uk.finance.yahoo.com"
+   },
+   "model": {
+    "evaluated": "https://uk.finance.yahoo.com",
+    "phishing": 0.013977
+   }
+  },
+  {
+   "input": "https://cloud.oracle.com/",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "cloud.oracle.com"
+   },
+   "model": {
+    "evaluated": "https://cloud.oracle.com",
+    "phishing": 0.017961
+   }
+  },
+  {
+   "input": "https://finance-login.top/",
+   "expected": {
+    "score": 67,
+    "category": "High",
+    "codes": [
+     "BRAND_IMPERSONATION",
+     "SUSPICIOUS_KEYWORD",
+     "RISKY_TLD"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "finance-login.top"
+   },
+   "model": {
+    "evaluated": "https://finance-login.top",
+    "phishing": 0.350979
+   }
+  },
+  {
+   "input": "https://finance.yahoo.com.evil-host.net/",
+   "expected": {
+    "score": 45,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "finance.yahoo.com.evil-host.net"
+   },
+   "model": {
+    "evaluated": "https://finance.yahoo.com.evil-host.net",
+    "phishing": 0.05502
+   }
+  },
+  {
+   "input": "https://1cloud.com/",
+   "expected": {
+    "score": 45,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "1cloud.com"
+   },
+   "model": {
+    "evaluated": "https://1cloud.com",
+    "phishing": 0.065764
+   }
+  },
+  {
+   "input": "https://paypal-login.cloud.oracle.com/",
+   "expected": {
+    "score": 57,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION",
+     "SUSPICIOUS_KEYWORD"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "paypal-login.cloud.oracle.com"
+   },
+   "model": {
+    "evaluated": "https://paypal-login.cloud.oracle.com",
+    "phishing": 0.347878
+   }
+  },
+  {
+   "input": "https://www.google-analytics.com/",
+   "expected": {
+    "score": 0,
+    "category": "Safe",
+    "codes": [],
+    "actions": [
+     "NO_SECRETS"
+    ],
+    "target": "www.google-analytics.com"
+   },
+   "model": {
+    "evaluated": "https://www.google-analytics.com",
+    "phishing": 0.098872
+   }
+  },
+  {
+   "input": "https://teams.cloud.microsoft/",
+   "expected": {
+    "score": 0,
+    "category": "Safe",
+    "codes": [],
+    "actions": [
+     "NO_SECRETS"
+    ],
+    "target": "teams.cloud.microsoft"
+   },
+   "model": {
+    "evaluated": "https://teams.cloud.microsoft",
+    "phishing": 0.032881
+   }
+  },
+  {
+   "input": "https://forms.cloud.microsoft/r/x",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "USER_CONTENT_HOST"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "forms.cloud.microsoft"
+   },
+   "model": {
+    "evaluated": "https://forms.cloud.microsoft",
+    "phishing": 0.032881
+   }
+  },
+  {
+   "input": "https://bucket.s3.eu-west-1.amazonaws.com/login.html",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "USER_CONTENT_HOST"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "bucket.s3.eu-west-1.amazonaws.com"
+   },
+   "model": {
+    "evaluated": "https://bucket.s3.eu-west-1.amazonaws.com",
+    "phishing": 0.350136
+   }
+  }
+ ],
+ "emails": [
+  {
+   "subject": "Терміново підтвердіть акаунт",
+   "body": "Рахунок заблоковано. Надішліть код із SMS: https://bit.ly/x1",
+   "sender": "support@paypa1-secure.com",
+   "headers": {},
+   "links": [
+    "https://bit.ly/x1"
+   ],
+   "expected": {
+    "score": 100,
+    "category": "Critical",
+    "codes": [
+     "SENDER_BRAND_MISMATCH",
+     "CREDENTIAL_REQUEST",
+     "SUSPICIOUS_LINK",
+     "ACCOUNT_VERIFICATION",
+     "DOMAIN_MISMATCH",
+     "URGENT_LANGUAGE",
+     "FINANCIAL_REQUEST",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "paypa1-secure.com"
+   }
+  },
+  {
+   "subject": "Meeting",
+   "body": "See you on Monday.",
+   "sender": "colleague@example.com",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.com"
+   }
+  },
+  {
+   "subject": "Urgent account verification",
+   "body": "Immediately send your password to verify your account.",
+   "sender": "security@example.net",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 55,
+    "category": "Medium",
+    "codes": [
+     "CREDENTIAL_REQUEST",
+     "ACCOUNT_VERIFICATION",
+     "URGENT_LANGUAGE"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.net"
+   }
+  },
+  {
+   "subject": "Терміново! Ваш акаунт заблоковано",
+   "body": "Підтвердіть пароль протягом 24 годин: https://privat24-bonus.xyz/login",
+   "sender": "ПриватБанк <support@privat24-bonus.xyz>",
+   "headers": {},
+   "links": [
+    "https://privat24-bonus.xyz/login"
+   ],
+   "expected": {
+    "score": 100,
+    "category": "Critical",
+    "codes": [
+     "DANGEROUS_LINK",
+     "SENDER_BRAND_MISMATCH",
+     "CREDENTIAL_REQUEST",
+     "ACCOUNT_VERIFICATION",
+     "URGENT_LANGUAGE",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "privat24-bonus.xyz"
+   }
+  },
+  {
+   "subject": "Срочно",
+   "body": "Введите код из смс и подтвердите оплату https://paypa1.com.",
+   "sender": "PayPal <pay@mail-host.net>",
+   "headers": {},
+   "links": [
+    "https://paypa1.com"
+   ],
+   "expected": {
+    "score": 100,
+    "category": "Critical",
+    "codes": [
+     "DANGEROUS_LINK",
+     "SENDER_BRAND_MISMATCH",
+     "CREDENTIAL_REQUEST",
+     "ACCOUNT_VERIFICATION",
+     "DOMAIN_MISMATCH",
+     "URGENT_LANGUAGE",
+     "FINANCIAL_REQUEST",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "mail-host.net"
+   }
+  },
+  {
+   "subject": "Newsletter",
+   "body": "Read more: https://news.example.com/post",
+   "sender": "news@example.com",
+   "headers": {},
+   "links": [
+    "https://news.example.com/post"
+   ],
+   "expected": {
+    "score": 12,
+    "category": "UNKNOWN",
+    "codes": [
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "example.com"
+   }
+  },
+  {
+   "subject": "Invoice",
+   "body": "Open invoice.pdf.exe please",
+   "sender": "billing@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 37,
+    "category": "Low",
+    "codes": [
+     "ATTACHMENT_RISK",
+     "FINANCIAL_REQUEST"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "Report",
+   "body": "The report is in report.docm",
+   "sender": "a@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 25,
+    "category": "Low",
+    "codes": [
+     "ATTACHMENT_RISK"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "Report",
+   "body": "The report is in report.pdf",
+   "sender": "a@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "Hi",
+   "body": "Hello",
+   "sender": "a@example.com",
+   "headers": {
+    "Authentication-Results": "mx; spf=pass; dkim=fail; dmarc=softfail",
+    "Reply-To": "x@one.com",
+    "Return-Path": "<y@two.org>"
+   },
+   "links": [],
+   "expected": {
+    "score": 58,
+    "category": "Medium",
+    "codes": [
+     "DKIM_FAIL",
+     "DMARC_FAIL",
+     "REPLY_PATH_MISMATCH"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.com"
+   }
+  },
+  {
+   "subject": "Hi",
+   "body": "Hello",
+   "sender": "a@example.com",
+   "headers": {
+    "Received-SPF": "SoftFail (domain)"
+   },
+   "links": [],
+   "expected": {
+    "score": 20,
+    "category": "Low",
+    "codes": [
+     "SPF_FAIL"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "example.com"
+   }
+  },
+  {
+   "subject": "Hi",
+   "body": "Hello",
+   "sender": "a@example.com",
+   "headers": {
+    "Received-SPF": "Pass (domain)",
+    "Reply-To": "x@mail.one.com",
+    "Return-Path": "<y@one.com>"
+   },
+   "links": [],
+   "expected": {
+    "score": 18,
+    "category": "UNKNOWN",
+    "codes": [
+     "REPLY_PATH_MISMATCH"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "example.com"
+   }
+  },
+  {
+   "subject": "You have won",
+   "body": "Claim your gift card: http://8.8.8.8/win",
+   "sender": "",
+   "headers": {},
+   "links": [
+    "http://8.8.8.8/win"
+   ],
+   "expected": {
+    "score": 67,
+    "category": "High",
+    "codes": [
+     "DANGEROUS_LINK",
+     "PRIZE_LURE",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": ""
+   }
+  },
+  {
+   "subject": "Вітаємо",
+   "body": "Ви виграли приз! Заберіть подарунок.",
+   "sender": "promo@shop.ua",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 15,
+    "category": "UNKNOWN",
+    "codes": [
+     "PRIZE_LURE"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "shop.ua"
+   }
+  },
+  {
+   "subject": "",
+   "body": "http://192.168.0.1/ and https://example.com, https://github.com/a",
+   "sender": "it@example.com",
+   "headers": {},
+   "links": [
+    "http://192.168.0.1/",
+    "https://example.com",
+    "https://github.com/a"
+   ],
+   "expected": {
+    "score": 30,
+    "category": "Low",
+    "codes": [
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "example.com"
+   }
+  },
+  {
+   "subject": "Apple ID",
+   "body": "Your account is locked",
+   "sender": "Apple Support <no-reply@apple.com>",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 18,
+    "category": "UNKNOWN",
+    "codes": [
+     "ACCOUNT_VERIFICATION"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "apple.com"
+   }
+  },
+  {
+   "subject": "Apple ID",
+   "body": "Your account is locked",
+   "sender": "Apple Support <no-reply@apple-id.support>",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 58,
+    "category": "Medium",
+    "codes": [
+     "SENDER_BRAND_MISMATCH",
+     "ACCOUNT_VERIFICATION"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "apple-id.support"
+   }
+  },
+  {
+   "subject": "Ваша посилка: ukrposhta-delivery.top/track",
+   "body": "Дякуємо",
+   "sender": "",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 62,
+    "category": "Medium",
+    "codes": [
+     "DANGEROUS_LINK",
+     "LINK_PRESENT",
+     "DELIVERY_LURE"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": ""
+   }
+  },
+  {
+   "subject": "Заборгованість",
+   "body": "Справу передано до суду, сплатіть штраф",
+   "sender": "Виконавча служба <sud.info@ukr.net>",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 33,
+    "category": "Low",
+    "codes": [
+     "SENDER_FREE_MAIL",
+     "DEBT_THREAT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "ukr.net"
+   }
+  },
+  {
+   "subject": "Вхід",
+   "body": "Новий вхід",
+   "sender": "Нова Пошта <info@novaposhta.ua>",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "novaposhta.ua"
+   }
+  },
+  {
+   "subject": "Вхід",
+   "body": "Новий вхід",
+   "sender": "Нова Пошта <info@poshta-nova.com>",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 40,
+    "category": "Medium",
+    "codes": [
+     "SENDER_BRAND_MISMATCH"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "poshta-nova.com"
+   }
+  },
+  {
+   "subject": "Trade",
+   "body": "New trade offer",
+   "sender": "Steam Support <noreply@steampowered.com>",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "steampowered.com"
+   }
+  },
+  {
+   "subject": "Trade",
+   "body": "New trade offer",
+   "sender": "Steam Support <noreply@steam-trade.com>",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 40,
+    "category": "Medium",
+    "codes": [
+     "SENDER_BRAND_MISMATCH"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "steam-trade.com"
+   }
+  },
+  {
+   "subject": "Sign-in",
+   "body": "Unusual sign-in",
+   "sender": "Microsoft account team <security@outlook.com>",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 40,
+    "category": "Medium",
+    "codes": [
+     "SENDER_BRAND_MISMATCH"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "outlook.com"
+   }
+  },
+  {
+   "subject": "Hi",
+   "body": "Photos from Sunday",
+   "sender": "Anna Koval <anna@gmail.com>",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "gmail.com"
+   }
+  },
+  {
+   "subject": "Hi",
+   "body": "See attached",
+   "sender": "Customer Service <help.desk@gmail.com>",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 18,
+    "category": "UNKNOWN",
+    "codes": [
+     "SENDER_FREE_MAIL"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "gmail.com"
+   }
+  },
+  {
+   "subject": "Hi",
+   "body": "Hello",
+   "sender": "a@example.com",
+   "headers": {
+    "Reply-To": "b@example.com",
+    "Return-Path": "<bounce@mailer.net>"
+   },
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.com"
+   }
+  },
+  {
+   "subject": "Hi",
+   "body": "Hello",
+   "sender": "",
+   "headers": {
+    "Reply-To": "b@example.com",
+    "Return-Path": "<bounce@mailer.net>"
+   },
+   "links": [],
+   "expected": {
+    "score": 18,
+    "category": "UNKNOWN",
+    "codes": [
+     "REPLY_PATH_MISMATCH"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": ""
+   }
+  },
+  {
+   "subject": "",
+   "body": "Мама, глянь: ukrposhta-delivery.top/track",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://ukrposhta-delivery.top/track"
+   ],
+   "expected": {
+    "score": 70,
+    "category": "High",
+    "codes": [
+     "DANGEROUS_LINK",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "Детальніше:bit.ly/3xYz.",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://bit.ly/3xYz"
+   ],
+   "expected": {
+    "score": 50,
+    "category": "Medium",
+    "codes": [
+     "SUSPICIOUS_LINK",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "Сплатіть paypa1.com.Дякуємо",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://paypa1.com"
+   ],
+   "expected": {
+    "score": 70,
+    "category": "High",
+    "codes": [
+     "DANGEROUS_LINK",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "Click paypa1.com.Thanks",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://paypa1.com"
+   ],
+   "expected": {
+    "score": 70,
+    "category": "High",
+    "codes": [
+     "DANGEROUS_LINK",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "(www.shop.com.ua)",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://www.shop.com.ua"
+   ],
+   "expected": {
+    "score": 30,
+    "category": "Low",
+    "codes": [
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "Зайдіть на магазин.укр, будь ласка",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://магазин.укр"
+   ],
+   "expected": {
+    "score": 30,
+    "category": "Low",
+    "codes": [
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "раураl.com/login",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://раураl.com/login"
+   ],
+   "expected": {
+    "score": 92,
+    "category": "Critical",
+    "codes": [
+     "DANGEROUS_LINK",
+     "CREDENTIAL_REQUEST",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "xn--80ak6aa92e.com/login",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://xn--80ak6aa92e.com/login"
+   ],
+   "expected": {
+    "score": 92,
+    "category": "Critical",
+    "codes": [
+     "DANGEROUS_LINK",
+     "CREDENTIAL_REQUEST",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "xn--e1afmkfd.xn--j1amh",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://xn--e1afmkfd.xn--j1amh"
+   ],
+   "expected": {
+    "score": 50,
+    "category": "Medium",
+    "codes": [
+     "SUSPICIOUS_LINK",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "evil-host.net:8443/pay?id=1",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://evil-host.net:8443/pay?id=1"
+   ],
+   "expected": {
+    "score": 30,
+    "category": "Low",
+    "codes": [
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "https://paypa1.com:8443/login",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://paypa1.com:8443/login"
+   ],
+   "expected": {
+    "score": 92,
+    "category": "Critical",
+    "codes": [
+     "DANGEROUS_LINK",
+     "CREDENTIAL_REQUEST",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "45.33.32.156/pay",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://45.33.32.156/pay"
+   ],
+   "expected": {
+    "score": 50,
+    "category": "Medium",
+    "codes": [
+     "SUSPICIOUS_LINK",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "Маска 10.0.0.0/8",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "192.168.1.1",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "paypal.com@evil-host.net/login",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://paypal.com",
+    "https://evil-host.net/login"
+   ],
+   "expected": {
+    "score": 52,
+    "category": "Medium",
+    "codes": [
+     "CREDENTIAL_REQUEST",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "-paypa1.com",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://paypa1.com"
+   ],
+   "expected": {
+    "score": 70,
+    "category": "High",
+    "codes": [
+     "DANGEROUS_LINK",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "microsoft-login.zip/login",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://microsoft-login.zip/login"
+   ],
+   "expected": {
+    "score": 92,
+    "category": "Critical",
+    "codes": [
+     "DANGEROUS_LINK",
+     "CREDENTIAL_REQUEST",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "microsoft-login.zip",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 22,
+    "category": "Low",
+    "codes": [
+     "CREDENTIAL_REQUEST"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "www.microsoft-login.zip",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://www.microsoft-login.zip"
+   ],
+   "expected": {
+    "score": 92,
+    "category": "Critical",
+    "codes": [
+     "DANGEROUS_LINK",
+     "CREDENTIAL_REQUEST",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "Звіт report.pdf, архів фото.zip, readme.md, main.py:42",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "backup.tar.gz, rakhunok.ua.pdf, node.js",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "C:\\Users\\Anna\\site.com docs/shop.com",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "support@paypa1.com",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "anna.koval@mail.example.com.",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "me@shop.com.ua/x",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://shop.com.ua/x"
+   ],
+   "expected": {
+    "score": 30,
+    "category": "Low",
+    "codes": [
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "12.05.2026 о 10.30, 2.1.0",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "Дякую.До зустрічі, О.І.Коваль, і т.д.",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "Microsoft.Office.Interop.Excel System.IO.File",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "a..com .com",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [],
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_REPLY"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "PAYPA1.COM/LOGIN",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://PAYPA1.COM/LOGIN"
+   ],
+   "expected": {
+    "score": 92,
+    "category": "Critical",
+    "codes": [
+     "DANGEROUS_LINK",
+     "CREDENTIAL_REQUEST",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "HTTPS://Paypa1.com",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "HTTPS://Paypa1.com"
+   ],
+   "expected": {
+    "score": 70,
+    "category": "High",
+    "codes": [
+     "DANGEROUS_LINK",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "«paypa1.com»",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://paypa1.com"
+   ],
+   "expected": {
+    "score": 70,
+    "category": "High",
+    "codes": [
+     "DANGEROUS_LINK",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "paypa1.com,оплатіть",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://paypa1.com"
+   ],
+   "expected": {
+    "score": 82,
+    "category": "High",
+    "codes": [
+     "DANGEROUS_LINK",
+     "DOMAIN_MISMATCH",
+     "FINANCIAL_REQUEST",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "monobank.ua",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://monobank.ua"
+   ],
+   "expected": {
+    "score": 30,
+    "category": "Low",
+    "codes": [
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE"
+    ],
+    "target": "example.org"
+   }
+  },
+  {
+   "subject": "",
+   "body": "https://example.org/0 https://example.org/1 https://example.org/2 https://example.org/3 https://example.org/4 https://example.org/5 https://example.org/6 https://example.org/7 https://example.org/8 https://example.org/9 https://example.org/10 https://example.org/11 https://example.org/12 https://example.org/13 https://example.org/14 https://example.org/15 https://example.org/16 https://example.org/17 https://example.org/18 https://example.org/19 https://example.org/20 https://example.org/21 https://example.org/22 https://example.org/23 https://example.org/24 https://example.org/25 https://example.org/26 https://example.org/27 https://example.org/28 https://example.org/29 https://example.org/30 https://example.org/31 https://example.org/32 https://example.org/33 https://example.org/34 https://example.org/35 https://example.org/36 https://example.org/37 https://example.org/38 https://example.org/39 https://example.org/40 https://example.org/41 https://example.org/42 https://example.org/43 https://example.org/44 https://example.org/45 https://example.org/46 https://example.org/47 https://example.org/48 https://example.org/49 https://example.org/50 https://example.org/51 https://example.org/52 https://example.org/53 https://example.org/54 https://example.org/55 https://example.org/56 https://example.org/57 https://example.org/58 https://example.org/59 paypa1-secure.com/login",
+   "sender": "anna@example.org",
+   "headers": {},
+   "links": [
+    "https://example.org/0",
+    "https://example.org/1",
+    "https://example.org/2",
+    "https://example.org/3",
+    "https://example.org/4",
+    "https://example.org/5",
+    "https://example.org/6",
+    "https://example.org/7",
+    "https://example.org/8",
+    "https://example.org/9",
+    "https://example.org/10",
+    "https://example.org/11",
+    "https://example.org/12",
+    "https://example.org/13",
+    "https://example.org/14",
+    "https://example.org/15",
+    "https://example.org/16",
+    "https://example.org/17",
+    "https://example.org/18",
+    "https://example.org/19",
+    "https://example.org/20",
+    "https://example.org/21",
+    "https://example.org/22",
+    "https://example.org/23",
+    "https://example.org/24",
+    "https://example.org/25",
+    "https://example.org/26",
+    "https://example.org/27",
+    "https://example.org/28",
+    "https://example.org/29",
+    "https://example.org/30",
+    "https://example.org/31",
+    "https://example.org/32",
+    "https://example.org/33",
+    "https://example.org/34",
+    "https://example.org/35",
+    "https://example.org/36",
+    "https://example.org/37",
+    "https://example.org/38",
+    "https://example.org/39",
+    "https://example.org/40",
+    "https://example.org/41",
+    "https://example.org/42",
+    "https://example.org/43",
+    "https://example.org/44",
+    "https://example.org/45",
+    "https://example.org/46",
+    "https://example.org/47",
+    "https://example.org/48",
+    "https://example.org/49",
+    "https://example.org/50",
+    "https://example.org/51",
+    "https://example.org/52",
+    "https://example.org/53",
+    "https://example.org/54",
+    "https://example.org/55",
+    "https://example.org/56",
+    "https://example.org/57",
+    "https://example.org/58",
+    "https://example.org/59",
+    "https://paypa1-secure.com/login"
+   ],
+   "expected": {
+    "score": 92,
+    "category": "Critical",
+    "codes": [
+     "DANGEROUS_LINK",
+     "CREDENTIAL_REQUEST",
+     "DOMAIN_MISMATCH",
+     "LINK_PRESENT"
+    ],
+    "actions": [
+     "NO_REPLY",
+     "VERIFY_SOURCE",
+     "DO_NOT_OPEN",
+     "REPORT_DELETE"
+    ],
+    "target": "example.org"
+   }
+  }
+ ],
+ "qr": [
+  {
+   "input": "Table 12",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [
+     "NON_URL_CONTENT"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "text"
+   }
+  },
+  {
+   "input": "https://example.com",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "example.com"
+   }
+  },
+  {
+   "input": "www.example.com/menu",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "www.example.com"
+   }
+  },
+  {
+   "input": "www.not a link",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [
+     "NON_URL_CONTENT"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "text"
+   }
+  },
+  {
+   "input": "javascript:alert(1)",
+   "expected": {
+    "score": 95,
+    "category": "MALICIOUS",
+    "codes": [
+     "DANGEROUS_SCHEME"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "VERIFY_SOURCE"
+    ],
+    "target": "script"
+   }
+  },
+  {
+   "input": "JavaScript:alert(1)",
+   "expected": {
+    "score": 95,
+    "category": "MALICIOUS",
+    "codes": [
+     "DANGEROUS_SCHEME"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "VERIFY_SOURCE"
+    ],
+    "target": "script"
+   }
+  },
+  {
+   "input": "data:text/html,x",
+   "expected": {
+    "score": 95,
+    "category": "MALICIOUS",
+    "codes": [
+     "DANGEROUS_SCHEME"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "VERIFY_SOURCE"
+    ],
+    "target": "script"
+   }
+  },
+  {
+   "input": "bitcoin:1Boat",
+   "expected": {
+    "score": 45,
+    "category": "SUSPICIOUS",
+    "codes": [
+     "PAYMENT_REQUEST"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "VERIFY_SOURCE"
+    ],
+    "target": "payment"
+   }
+  },
+  {
+   "input": "WIFI:T:WPA;S:Cafe;P:secret-password;;",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "DEVICE_ACTION"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "wifi"
+   }
+  },
+  {
+   "input": "tel:+380441234567",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "DEVICE_ACTION"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "tel"
+   }
+  },
+  {
+   "input": "mailto:a@example.com",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "DEVICE_ACTION"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "mailto"
+   }
+  },
+  {
+   "input": "BEGIN:VCARD\nFN:Anna\nEND:VCARD",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "DEVICE_ACTION"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "begin"
+   }
+  },
+  {
+   "input": "Send your password here",
+   "expected": {
+    "score": 75,
+    "category": "SUSPICIOUS",
+    "codes": [
+     "SENSITIVE_REQUEST"
+    ],
+    "actions": [
+     "NO_SECRETS",
+     "VERIFY_SOURCE"
+    ],
+    "target": "text"
+   }
+  },
+  {
+   "input": "Введіть пароль",
+   "expected": {
+    "score": 75,
+    "category": "SUSPICIOUS",
+    "codes": [
+     "SENSITIVE_REQUEST"
+    ],
+    "actions": [
+     "NO_SECRETS",
+     "VERIFY_SOURCE"
+    ],
+    "target": "text"
+   }
+  },
+  {
+   "input": "http://192.168.0.1/setup",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "LOCAL_ADDRESS"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "address",
+    "reason": "PRIVATE_ADDRESS"
+   }
+  },
+  {
+   "input": "https://paypa1.com/",
+   "expected": {
+    "score": 45,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "paypa1.com"
+   }
+  },
+  {
+   "input": "market://details?id=x",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "DEVICE_ACTION"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "market"
+   }
+  },
+  {
+   "input": "",
+   "expected": {
+    "error": "INVALID"
+   }
+  },
+  {
+   "input": "https://user:pw@evil-host.net/",
+   "expected": {
+    "score": 60,
+    "category": "Medium",
+    "codes": [
+     "USERINFO_DECEPTION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "evil-host.net"
+   }
+  },
+  {
+   "input": "смс-код: 1234",
+   "expected": {
+    "score": 75,
+    "category": "SUSPICIOUS",
+    "codes": [
+     "SENSITIVE_REQUEST"
+    ],
+    "actions": [
+     "NO_SECRETS",
+     "VERIFY_SOURCE"
+    ],
+    "target": "text"
+   }
+  },
+  {
+   "input": "http://",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "LOCAL_ADDRESS"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "address",
+    "reason": "INVALID_HOST"
+   }
+  },
+  {
+   "input": "paypa1-secure.com/login",
+   "expected": {
+    "score": 57,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION",
+     "SUSPICIOUS_KEYWORD"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "paypa1-secure.com"
+   }
+  },
+  {
+   "input": "PAYPA1-SECURE.COM/login",
+   "expected": {
+    "score": 57,
+    "category": "Medium",
+    "codes": [
+     "BRAND_IMPERSONATION",
+     "SUSPICIOUS_KEYWORD"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "TYPE_ADDRESS",
+     "NO_SECRETS"
+    ],
+    "target": "paypa1-secure.com"
+   }
+  },
+  {
+   "input": " shop.com.ua ",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [],
+    "actions": [
+     "NO_SIGNS_NOT_PROOF",
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "shop.com.ua"
+   }
+  },
+  {
+   "input": "магазин.укр/меню",
+   "expected": {
+    "score": 18,
+    "category": "UNKNOWN",
+    "codes": [
+     "UNICODE_DOMAIN"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "xn--80aairftm.xn--j1amh"
+   }
+  },
+  {
+   "input": "report.pdf",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [
+     "NON_URL_CONTENT"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "text"
+   }
+  },
+  {
+   "input": "info@shop.com",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [
+     "NON_URL_CONTENT"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "text"
+   }
+  },
+  {
+   "input": "shop.com, перший поверх",
+   "expected": {
+    "score": 0,
+    "category": "UNKNOWN",
+    "codes": [
+     "NON_URL_CONTENT"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "text"
+   }
+  },
+  {
+   "input": "Оплата паркування paypa1-secure.com/login",
+   "expected": {
+    "score": 40,
+    "category": "Medium",
+    "codes": [
+     "DANGEROUS_LINK",
+     "NON_URL_CONTENT"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "text"
+   }
+  },
+  {
+   "input": "Оплата: https://paypa1-secure.com/login",
+   "expected": {
+    "score": 40,
+    "category": "Medium",
+    "codes": [
+     "DANGEROUS_LINK",
+     "NON_URL_CONTENT"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "text"
+   }
+  },
+  {
+   "input": "Меню: https://bit.ly/abc",
+   "expected": {
+    "score": 20,
+    "category": "Low",
+    "codes": [
+     "SUSPICIOUS_LINK",
+     "NON_URL_CONTENT"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "text"
+   }
+  },
+  {
+   "input": "SMSTO:+380441234567:paypa1.com/login",
+   "expected": {
+    "score": 50,
+    "category": "Medium",
+    "codes": [
+     "DANGEROUS_LINK",
+     "DEVICE_ACTION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "smsto"
+   }
+  },
+  {
+   "input": "BEGIN:VCARD\nURL:paypa1-secure.com\nEND:VCARD",
+   "expected": {
+    "score": 50,
+    "category": "Medium",
+    "codes": [
+     "DANGEROUS_LINK",
+     "DEVICE_ACTION"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "begin"
+   }
+  },
+  {
+   "input": "Введіть пароль на paypa1.com",
+   "expected": {
+    "score": 75,
+    "category": "SUSPICIOUS",
+    "codes": [
+     "SENSITIVE_REQUEST"
+    ],
+    "actions": [
+     "NO_SECRETS",
+     "VERIFY_SOURCE"
+    ],
+    "target": "text"
+   }
+  },
+  {
+   "input": "45.33.32.156/pay",
+   "expected": {
+    "score": 35,
+    "category": "Low",
+    "codes": [
+     "IP_HOST"
+    ],
+    "actions": [
+     "VERIFY_SOURCE",
+     "NO_SECRETS"
+    ],
+    "target": "45.33.32.156"
+   }
+  },
+  {
+   "input": "example.com:8443/x",
+   "expected": {
+    "score": 10,
+    "category": "UNKNOWN",
+    "codes": [
+     "LOCAL_ADDRESS"
+    ],
+    "actions": [
+     "CHECK_CONTEXT",
+     "NO_SECRETS"
+    ],
+    "target": "address",
+    "reason": "NONSTANDARD_PORT"
+   }
+  },
+  {
+   "input": "javascript:location='https://paypa1.com'",
+   "expected": {
+    "score": 95,
+    "category": "MALICIOUS",
+    "codes": [
+     "DANGEROUS_SCHEME"
+    ],
+    "actions": [
+     "DO_NOT_OPEN",
+     "VERIFY_SOURCE"
+    ],
+    "target": "script"
+   }
+  }
+ ],
+ "questions": [
+  {
+   "input": "How do I recognise phishing?",
+   "topic": "phishing"
+  },
+  {
+   "input": "Як розпізнати фішинг?",
+   "topic": "phishing"
+  },
+  {
+   "input": "How to make a strong password?",
+   "topic": "passwords"
+  },
+  {
+   "input": "Що робити, якщо мене зламали?",
+   "topic": "breach"
+  },
+  {
+   "input": "Чи безпечний цей QR-код?",
+   "topic": "qr"
+  },
+  {
+   "input": "What is two-factor authentication?",
+   "topic": "two_factor"
+  },
+  {
+   "input": "Is public wifi safe?",
+   "topic": "wifi"
+  },
+  {
+   "input": "Погода завтра",
+   "topic": null
+  },
+  {
+   "input": "Hello",
+   "topic": null
+  },
+  {
+   "input": "Як перевірити посилання?",
+   "topic": "links"
+  },
+  {
+   "input": "I clicked a bad link",
+   "topic": "clicked"
+  },
+  {
+   "input": "Мені подзвонили з банку",
+   "topic": "social_engineering"
+  },
+  {
+   "input": "How to update my phone?",
+   "topic": "updates"
+  },
+  {
+   "input": "What is a virus?",
+   "topic": "malware"
+  }
+ ]
+}

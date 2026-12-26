@@ -1,23 +1,74 @@
 # Security
 
-- Password analysis is entirely local in Flutter. Password values are never sent or persisted.
-- The Windows process check is manual and read-only. It reports process names and
-  IDs running from Temp or Downloads directories; executable paths are only
-  inspected locally, and process data is not sent to the backend. This
-  location-based heuristic can produce false positives and is not a malware
-  verdict. Other platforms cannot inspect unrelated processes.
-- Email bodies are not persisted.
-- The backend does not fetch arbitrary URLs. URL analysis parses the supplied text only.
-- HTTP URLs are penalized; HTTPS is not treated as proof of legitimacy.
-- QR content is previewed and must be confirmed by the user before opening.
-- SQLite local development and PostgreSQL production use SQLAlchemy parameterization.
-- CORS and request limits must be reviewed before public deployment.
-- Optional `API_AUTH_TOKEN` protects history, export, detail, delete, and dashboard endpoints.
-- Docker Compose binds the backend to loopback.
-- Database credentials are supplied through environment variables.
-- URL validation rejects credentials, unsupported schemes, localhost, private,
-  loopback, link-local/reserved IP addresses, and nonstandard ports.
-- DNS resolution is checked for restricted resolved addresses.
-- The backend does not fetch or redirect-follow arbitrary user URLs.
-- Request bodies are limited to 1 MiB and API/AI rate limits are enforced.
-- Security headers include CSP, frame denial, no-sniff, and referrer restrictions.
+## Application
+
+- Passwords are reviewed on the device and are never sent or stored. The leak check sends
+  5 of the 40 characters of a SHA-1 hash, with padding, and compares the rest itself. If
+  the service does not answer, the application says so and never "no leaks".
+- The key of the mailbox is random and kept by the same protected storage as the token.
+- The access token is kept by DPAPI on Windows and by Android Keystore on Android.
+  It is not part of the build and not written to the settings file.
+- The server address must use HTTPS. HTTP is accepted only for this computer and
+  private networks. Redirects are not followed, so the token cannot be forwarded.
+- A link opens only after a tap. A suspicious or unknown one needs a confirmation
+  that shows the address.
+- Exported CSV cells cannot run as formulas.
+- A copied password leaves the clipboard after 60 seconds, but only if it is still
+  there. A phone lets an application read the clipboard only while it is open, so on
+  Android this happens when you return to it. If it is closed instead, the password
+  stays. The clipboard history of Windows (Win+V), when it is on, keeps its own copy.
+- Only one copy of the Windows application runs at a time, so two windows cannot
+  overwrite each other's history.
+- The Windows process review is manual and read-only. It looks at locations and
+  names, can list legitimate software, and is not a malware verdict.
+
+## Server
+
+- With `API_AUTH_TOKEN` set, everything except the health checks needs the token;
+  the comparison takes constant time. `API_PRODUCTION=true` without a token refuses
+  all requests.
+- The token is shared by everyone who uses the server. What belongs to whom is decided by a
+  random key of 256 bits that each application creates; the server keeps only its SHA-256.
+  See the [audit](MULTI_USER_AUDIT.md).
+- The owner of a server has its database and keys, and could read the connected mail.
+- Links to private, loopback, link-local, and reserved addresses, unusual ports, and
+  other schemes are refused, also when a public name resolves to such an address.
+- The server never opens a checked link and does not follow redirects.
+- Bodies are limited to 1 MiB, also when they are sent in chunks. Requests and
+  questions to the assistant are limited per client address. Requests with the token
+  are counted apart from all others, so strangers cannot use up the limit of its owner.
+- "Not listed by Google Safe Browsing" never makes an address confirmed. Only the
+  official domains of known brands can be, and not their pages that anyone can publish.
+- Keys are read from the environment and sent in headers, not in addresses that
+  could be logged.
+- Gmail: read-only permission, sign-in with PKCE and a state that works once, the
+  permission encrypted in the database, no message text in the database or the logs.
+  Disconnecting revokes the permission at Google. On a published
+  server the sign-in ends with a code that has to be entered in the application that started
+  it, so a link sent by somebody else does not connect your mailbox to their device.
+- Text of a message is given to Gemini as data between random markers, without links,
+  codes, and numbers. An answer of Gemini never lowers the risk found by the rules.
+- Errors do not reveal details. Headers include CSP, frame denial, and no-sniff.
+- Docker Compose binds the service to loopback and has no default password.
+
+## Before opening the server to the internet
+
+Set `API_PRODUCTION=true`, a random `API_AUTH_TOKEN`, and strong database
+credentials, and put a reverse proxy with HTTPS in front. The token is the only
+protection of the data, so use at least 32 random characters.
+
+The limits need the real address of each client. The server takes it from the
+`X-Forwarded-For` header, but only if the request comes from a proxy it trusts:
+
+| Setup | Trusted proxy |
+| --- | --- |
+| uvicorn and the proxy on one computer | `127.0.0.1`, the default of uvicorn |
+| Docker Compose, proxy on the same computer | `10.201.83.1`, the gateway of the Compose network, already set |
+| Docker Compose, proxy in another container | Set `TRUSTED_PROXY_IP` to the address of that container |
+| uvicorn, proxy on another computer | Set `FORWARDED_ALLOW_IPS` to its address |
+| Google Cloud Run | `169.254.0.0/16`, set in `cloudrun.yaml`; see [Hosting](HOSTING.md) |
+
+Never use `*`: then anyone can invent an address and avoid the limits. For the same
+reason keep the port of the container on `127.0.0.1`. The proxy has to add the address
+of the client to the header; nginx does so with
+`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, and Caddy by itself.

@@ -1,0 +1,106 @@
+{
+  "version": "2026.12",
+  "topics": [
+    {
+      "id": "phishing",
+      "keywords": ["phish*", "scam*", "fraud*", "фіш*", "фиш*", "шахра*", "мошен*", "підозріл* лист*", "подозрительн* письм*", "лист*", "письм*", "email*"],
+      "answer": {
+        "en": "**Signs of a phishing message**\n\n- It rushes or frightens you: “your account will be blocked today”.\n- It asks for a password, a one-time code or card details.\n- The sender's domain differs from the official one, even by one letter.\n- The link text and the real destination do not match.\n- It contains an unexpected attachment.\n\n**What to do:** do not click or reply. Open the official site by typing its address, or call the number printed on your card. Then report the message as phishing.",
+        "uk": "**Ознаки фішингового повідомлення**\n\n- Вас підганяють або лякають: «акаунт буде заблоковано сьогодні».\n- Просять пароль, одноразовий код або дані картки.\n- Домен відправника відрізняється від офіційного, навіть однією літерою.\n- Текст посилання не збігається зі справжньою адресою.\n- Є неочікуваний вкладений файл.\n\n**Що робити:** не переходьте за посиланням і не відповідайте. Відкрийте офіційний сайт, увівши адресу самостійно, або зателефонуйте за номером на картці. Потім позначте лист як фішинг."
+      }
+    },
+    {
+      "id": "links",
+      "keywords": ["link*", "url*", "website*", "domain*", "посилан*", "ссылк*", "сайт*", "домен*", "адрес*"],
+      "answer": {
+        "en": "**How to check a link**\n\n1. Find the real domain: it is the part right before the first single slash. In `paypal.com.example.net/login` the domain is `example.net`.\n2. Look for swapped characters such as `paypa1` or `rn` instead of `m`.\n3. Treat shortened links and links with `@` with caution.\n4. Paste the address into the link scanner before opening it.\n\nHTTPS means the connection is encrypted. It does **not** prove that the site is honest.",
+        "uk": "**Як перевірити посилання**\n\n1. Знайдіть справжній домен: це частина перед першою одинарною скісною рискою. В адресі `paypal.com.example.net/login` домен — `example.net`.\n2. Шукайте підмінені символи, наприклад `paypa1` або `rn` замість `m`.\n3. Обережно ставтеся до скорочених посилань і адрес із символом `@`.\n4. Перш ніж відкривати, вставте адресу в сканер посилань.\n\nHTTPS означає, що з’єднання зашифроване. Це **не** доводить чесність сайту."
+      }
+    },
+    {
+      "id": "passwords",
+      "keywords": ["password*", "passphrase*", "парол*", "парольн*"],
+      "answer": {
+        "en": "**Strong passwords**\n\n- Use a unique password for every account. One leak must not open the others.\n- Length matters most: choose 16 or more characters, or a phrase of 4–6 unrelated words.\n- Do not use names, dates or keyboard patterns.\n- Store passwords in a password manager.\n- Turn on two-factor authentication for email first: it can reset everything else.\n\nThe Password center checks a password on this device only.",
+        "uk": "**Надійні паролі**\n\n- Для кожного акаунта — окремий пароль. Один витік не має відкривати решту.\n- Найважливіша довжина: від 16 символів або фраза з 4–6 не пов’язаних слів.\n- Не використовуйте імена, дати й послідовності клавіш.\n- Зберігайте паролі в менеджері паролів.\n- Насамперед увімкніть двофакторну автентифікацію для пошти: через неї можна скинути всі інші паролі.\n\n«Центр паролів» перевіряє пароль лише на цьому пристрої."
+      }
+    },
+    {
+      "id": "two_factor",
+      "keywords": ["2fa", "mfa", "two-factor", "two factor", "authenticator*", "one-time code*", "passkey*", "двофактор*", "двухфактор*", "одноразов*", "код* підтвердження", "код* подтверждения", "sms*", "смс*"],
+      "answer": {
+        "en": "**Two-factor authentication**\n\nFrom strongest to weakest: passkeys and hardware keys, then an authenticator app, then SMS codes. SMS is still much better than nothing.\n\n- Save the recovery codes somewhere offline.\n- Never tell a code to anyone, even to “bank support”. Real staff do not ask for it.\n- If a code arrives that you did not request, someone may know your password. Change it.",
+        "uk": "**Двофакторна автентифікація**\n\nВід найнадійнішого до найслабшого: ключі доступу (passkeys) та апаратні ключі, потім застосунок-автентифікатор, потім коди в SMS. Навіть SMS значно краще, ніж нічого.\n\n- Збережіть резервні коди офлайн.\n- Нікому не повідомляйте код, навіть «службі безпеки банку». Справжні працівники його не питають.\n- Якщо прийшов код, якого ви не запитували, хтось може знати ваш пароль. Змініть його."
+      }
+    },
+    {
+      "id": "qr",
+      "keywords": ["qr*", "кьюар*", "куар*"],
+      "answer": {
+        "en": "**QR code safety**\n\n- A QR code is just a hidden link. Look at the address before opening it.\n- On parking meters, posters and tables, check that no sticker covers the original code.\n- Do not enter card details on a page opened from an unexpected code.\n- Never scan a code to “receive” money: scanning is used to pay or to sign in.\n\nThe QR scanner here shows the content and never opens it by itself.",
+        "uk": "**Безпека QR-кодів**\n\n- QR-код — це приховане посилання. Подивіться на адресу, перш ніж відкривати її.\n- На паркоматах, плакатах і столиках перевірте, чи не наклеєно інший код поверх справжнього.\n- Не вводьте дані картки на сторінці, відкритій із неочікуваного коду.\n- Не скануйте код, щоб «отримати» гроші: сканують, щоб заплатити або увійти.\n\nQR-сканер у застосунку показує вміст і ніколи не відкриває його сам."
+      }
+    },
+    {
+      "id": "clicked",
+      "keywords": ["clicked", "i opened", "entered my*", "gave my*", "натисну*", "перейшо*", "перейшл*", "відкри* посилання", "ввів*", "ввела*", "нажал*", "перешел*", "перешёл*", "перешл*", "ввел*", "ввёл*"],
+      "weight": 2,
+      "answer": {
+        "en": "**If you already clicked or entered data**\n\n1. Close the page and do not enter anything else.\n2. If you entered a password, change it now from the official site, and everywhere you reused it.\n3. If you entered card details, block the card in the bank's app and call the bank.\n4. Sign out of all sessions and turn on two-factor authentication.\n5. If you downloaded a file, do not open it. Run a full antivirus scan.\n6. Check the account for new forwarding rules and unknown devices.",
+        "uk": "**Якщо ви вже перейшли за посиланням або ввели дані**\n\n1. Закрийте сторінку й нічого більше не вводьте.\n2. Якщо ввели пароль, негайно змініть його на офіційному сайті та всюди, де він повторюється.\n3. Якщо ввели дані картки, заблокуйте її в застосунку банку й зателефонуйте до банку.\n4. Завершіть усі сеанси та ввімкніть двофакторну автентифікацію.\n5. Якщо завантажили файл, не відкривайте його. Запустіть повну антивірусну перевірку.\n6. Перевірте в акаунті нові правила пересилання та невідомі пристрої."
+      }
+    },
+    {
+      "id": "malware",
+      "keywords": ["malware*", "virus*", "ransomware*", "trojan*", "infected", "antivirus*", "вірус*", "вирус*", "троян*", "шифрувальник*", "шифровальщик*", "заражен*", "антивірус*", "антивирус*", "шкідлив*", "вредонос*"],
+      "answer": {
+        "en": "**Protection from malware**\n\n- Install programs only from official sites and stores.\n- Do not enable macros in documents from email.\n- Keep the system and browser updated.\n- Keep a backup that is disconnected from the computer.\n\n**If you suspect an infection:** disconnect from the internet, run a full scan with your antivirus, and change passwords from another, clean device. AI Guardian is not an antivirus and does not replace one.",
+        "uk": "**Захист від шкідливих програм**\n\n- Встановлюйте програми лише з офіційних сайтів і магазинів.\n- Не вмикайте макроси в документах із пошти.\n- Вчасно оновлюйте систему та браузер.\n- Тримайте резервну копію, від’єднану від комп’ютера.\n\n**Якщо підозрюєте зараження:** вимкніть інтернет, запустіть повну перевірку антивірусом і змініть паролі з іншого, чистого пристрою. AI Guardian не є антивірусом і не замінює його."
+      }
+    },
+    {
+      "id": "wifi",
+      "keywords": ["wifi*", "wi-fi*", "public network*", "vpn*", "вайфай*", "вай-фай*", "публічн* мереж*", "публичн* сет*", "впн*"],
+      "answer": {
+        "en": "**Public Wi-Fi**\n\n- Confirm the network name with staff: attackers create lookalike networks.\n- Do not install certificates or programs that a network asks for.\n- Prefer mobile data for banking.\n- Turn off automatic connection to open networks.\n- A VPN hides traffic from the network owner, but it does not protect you from phishing.",
+        "uk": "**Публічний Wi-Fi**\n\n- Уточніть назву мережі в персоналу: зловмисники створюють схожі.\n- Не встановлюйте сертифікати чи програми на вимогу мережі.\n- Для банкінгу краще використовуйте мобільний інтернет.\n- Вимкніть автоматичне підключення до відкритих мереж.\n- VPN приховує трафік від власника мережі, але не захищає від фішингу."
+      }
+    },
+    {
+      "id": "social_engineering",
+      "keywords": ["call*", "caller*", "social engineering", "impersonat*", "telegram*", "whatsapp*", "дзвін*", "дзвон*", "подзвон*", "позвон*", "phoned", "звон*", "телефону*", "соціальн* інженер*", "социальн* инженер*", "служб* безпеки", "служб* безопасности", "родич*", "родственник*", "телеграм*", "вотсап*", "вайбер*", "viber*"],
+      "answer": {
+        "en": "**Suspicious calls and messages**\n\n- Hang up and call back using the number from the official site or your card.\n- A “relative in trouble” or a friend asking for money? Confirm by voice through another channel. Accounts get stolen and voices can be faked.\n- Do not install remote-access apps at a caller's request.\n- Do not vote or sign in through links from chats: this is how messenger accounts are stolen.",
+        "uk": "**Підозрілі дзвінки та повідомлення**\n\n- Покладіть слухавку й передзвоніть за номером з офіційного сайту або картки.\n- «Родич у біді» чи знайомий просить гроші? Підтвердьте голосом через інший канал. Акаунти викрадають, а голос можна підробити.\n- Не встановлюйте програми віддаленого доступу на прохання того, хто телефонує.\n- Не голосуйте й не входьте в акаунт за посиланнями з чатів: так викрадають акаунти в месенджерах."
+      }
+    },
+    {
+      "id": "breach",
+      "keywords": ["breach*", "leak*", "hacked", "stolen account*", "витік*", "утечк*", "злам*", "взлом*", "викра* акаунт*", "украл* аккаунт*"],
+      "answer": {
+        "en": "**If an account was hacked or your data leaked**\n\n1. Change the password from a device you trust.\n2. End all active sessions in the security settings.\n3. Turn on two-factor authentication and save new recovery codes.\n4. Check the recovery email and phone number: attackers change them.\n5. Change the same password on other sites.\n6. Warn your contacts, because they may receive messages in your name.",
+        "uk": "**Якщо акаунт зламали або дані потрапили у витік**\n\n1. Змініть пароль із пристрою, якому довіряєте.\n2. Завершіть усі активні сеанси в налаштуваннях безпеки.\n3. Увімкніть двофакторну автентифікацію та збережіть нові резервні коди.\n4. Перевірте резервну пошту й номер телефону: зловмисники їх змінюють.\n5. Змініть такий самий пароль на інших сайтах.\n6. Попередьте знайомих, бо їм можуть писати від вашого імені."
+      }
+    },
+    {
+      "id": "shopping",
+      "keywords": ["online shop*", "buy*", "seller*", "payment*", "card details", "покуп*", "купівл*", "продав*", "оплат*", "передплат*", "предоплат*", "картк*", "карт*", "olx*"],
+      "answer": {
+        "en": "**Safe online payments**\n\n- Keep the conversation and payment inside the marketplace.\n- To receive money, the card number alone is enough. The CVV, expiry date and SMS code are only needed to take money.\n- Use a separate virtual card with a small limit.\n- A price far below the market and a demand for full prepayment are warning signs.",
+        "uk": "**Безпечні покупки онлайн**\n\n- Спілкуйтеся та платіть лише всередині торгового майданчика.\n- Щоб отримати гроші, достатньо номера картки. CVV, строк дії та код з SMS потрібні лише для списання.\n- Використовуйте окрему віртуальну картку з невеликим лімітом.\n- Ціна, значно нижча за ринкову, і вимога повної передплати — тривожні сигнали."
+      }
+    },
+    {
+      "id": "updates",
+      "keywords": ["update*", "backup*", "оновлен*", "обновлен*", "резервн* коп*", "бекап*"],
+      "answer": {
+        "en": "**Updates and backups**\n\n- Turn on automatic updates for the system, browser and phone. Many attacks use holes that were already fixed.\n- Download updates only through the system settings, never from pop-ups.\n- Follow the 3-2-1 rule: three copies, on two types of storage, one of them outside your home.\n- From time to time, check that a file can actually be restored.",
+        "uk": "**Оновлення та резервні копії**\n\n- Увімкніть автоматичне оновлення системи, браузера й телефона. Багато атак використовують уже виправлені вразливості.\n- Оновлюйтеся лише через налаштування системи, а не зі спливаючих вікон.\n- Правило 3-2-1: три копії на двох типах носіїв, одна з них поза домом.\n- Час від часу перевіряйте, що файл справді можна відновити."
+      }
+    }
+  ],
+  "fallback": {
+    "en": "I'm the built-in guide and I answer from a prepared knowledge base. Try asking about:\n\n- phishing messages and suspicious calls;\n- checking a link or QR code;\n- passwords and two-factor authentication;\n- what to do after clicking a bad link or losing an account;\n- malware, public Wi-Fi, online shopping, updates.",
+    "uk": "Я вбудований довідник і відповідаю з підготовленої бази знань. Спробуйте запитати про:\n\n- фішингові листи та підозрілі дзвінки;\n- перевірку посилання чи QR-коду;\n- паролі та двофакторну автентифікацію;\n- що робити, якщо ви перейшли за поганим посиланням або втратили акаунт;\n- шкідливі програми, публічний Wi-Fi, покупки онлайн, оновлення."
+  }
+}

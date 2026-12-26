@@ -7,10 +7,41 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-ai_guardian}
       API_PRODUCTION: ${API_PRODUCTION:-true}
       API_AUTH_TOKEN: ${API_AUTH_TOKEN:?set API_AUTH_TOKEN}
+      API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-120}
+      HISTORY_RETENTION_DAYS: ${HISTORY_RETENTION_DAYS:-365}
+      # Whose X-Forwarded-For header is believed. A reverse proxy on this computer
+      # reaches the container through the gateway of the network below. Never "*":
+      # anyone could then invent an address and avoid the limits.
+      FORWARDED_ALLOW_IPS: ${TRUSTED_PROXY_IP:-10.201.83.1}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:8080}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-helium}
+      GEMINI_BACKUP_MODEL: ${GEMINI_BACKUP_MODEL-gemini-3.5-flash-lite}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-60}
+      AI_RATE_LIMIT_PER_MINUTE: ${AI_RATE_LIMIT_PER_MINUTE:-20}
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-800}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      # Inside the container 127.0.0.1 is the container itself.
+      OLLAMA_BASE_URL: ${OLLAMA_DOCKER_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      MAIL_TOKEN_KEY: ${MAIL_TOKEN_KEY:-}
+      MAIL_BACKGROUND_CHECK: ${MAIL_BACKGROUND_CHECK:-1}
+      GMAIL_PUBSUB_TOPIC: ${GMAIL_PUBSUB_TOPIC:-}
+      GMAIL_PUSH_AUDIENCE: ${GMAIL_PUSH_AUDIENCE:-}
+      GMAIL_PUSH_ACCOUNT: ${GMAIL_PUSH_ACCOUNT:-}
       GOOGLE_SAFE_BROWSING_API_KEY: ${GOOGLE_SAFE_BROWSING_API_KEY:-}
+      BLOCKLIST_SOURCES: ${BLOCKLIST_SOURCES:-}
+      BLOCKLIST_UPDATE_HOURS: ${BLOCKLIST_UPDATE_HOURS:-6}
       PHISHING_BLOCKLIST_PATH: /app/phishing-blocklist.txt
     volumes:
       - ./backend/data/phishing-blocklist.txt:/app/phishing-blocklist.txt:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy
@@ -27,5 +58,12 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+networks:
+  default:
+    ipam:
+      config:
+        # Fixed, so that the address of the trusted proxy is known in advance.
+        - subnet: 10.201.83.0/24
+          gateway: 10.201.83.1
 volumes:
   ai_guardian_postgres:

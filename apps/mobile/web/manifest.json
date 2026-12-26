@@ -1,11 +1,11 @@
 {
-    "name": "ai_guardian",
-    "short_name": "ai_guardian",
+    "name": "AI Guardian",
+    "short_name": "AI Guardian",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#070B18",
+    "theme_color": "#070B18",
+    "description": "Checks links, messages and QR codes for signs of fraud.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

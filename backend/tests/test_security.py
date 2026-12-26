@@ -6,7 +6,7 @@ from app.services.security import analyze_email, analyze_password, analyze_url, 
 def test_https_url_is_not_automatically_safe():
     result = analyze_url("https://example.com/login")
     assert result["risk_score"] == 0
-    assert result["risk_category"] == "Safe"
+    assert result["risk_category"] == "UNKNOWN"
 
 
 def test_ip_url_is_high_risk():
@@ -35,6 +35,30 @@ def test_email_detects_credentials_and_urgency():
     assert result["risk_score"] >= 40
     codes = {item["code"] for item in result["indicators"]}
     assert {"URGENT_LANGUAGE", "CREDENTIAL_REQUEST", "ACCOUNT_VERIFICATION"} <= codes
+
+
+@pytest.mark.parametrize("body", [
+    "Надішліть код із SMS",
+    "Продиктуйте код з SMS оператору",
+    "Назвіть код, який вам прийшов",
+    "Вкажіть CVC своєї картки",
+    "Сообщите код из SMS сотруднику банка",
+    "Reply with the verification code",
+    "Tell us the SMS code",
+])
+def test_email_detects_requests_for_codes(body):
+    codes = {item["code"] for item in analyze_email("", body, "")["indicators"]}
+    assert "CREDENTIAL_REQUEST" in codes
+
+
+@pytest.mark.parametrize("body", [
+    "Дякуємо за замовлення. Код товару 4417, доставка завтра.",
+    "The source code is in the repository.",
+    "Нова версія підтримує QR-код та штрихкод.",
+])
+def test_ordinary_codes_are_not_credentials(body):
+    codes = {item["code"] for item in analyze_email("", body, "")["indicators"]}
+    assert "CREDENTIAL_REQUEST" not in codes
 
 
 def test_password_never_leaves_local_analysis():
