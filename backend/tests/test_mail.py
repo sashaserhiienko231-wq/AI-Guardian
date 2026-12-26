@@ -505,7 +505,8 @@ def test_a_failure_of_gemini_does_not_lose_the_finding(client, google, monkeypat
     assert client.post("/api/v1/mail/check", headers=KEY).json()["found"] == 1
     finding = client.get("/api/v1/mail/findings", headers=KEY).json()["items"][0]["id"]
     answer = client.post(f"/api/v1/mail/findings/{finding}/explain", headers=KEY)
-    assert answer.status_code == 503 and answer.json()["code"] == "provider_quota"
+    assert answer.status_code == 503
+    assert answer.json() == {"detail": "no", "code": "provider_quota", "provider_message": "Quota"}
 
 
 # --- Announcements ----------------------------------------------------------------------------

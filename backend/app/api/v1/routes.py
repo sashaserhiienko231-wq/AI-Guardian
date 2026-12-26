@@ -204,7 +204,7 @@ def assistant_chat(payload: AssistantRequest, request: Request):
             payload.message, [turn.model_dump() for turn in payload.history], payload.language)
     except AssistantError as exc:
         return JSONResponse(
-            {"detail": str(exc), "code": exc.code, "provider_message": exc.provider_message},
+            {"detail": exc.message, "code": exc.code, "provider_message": exc.provider_message},
             status_code=exc.status_code)
 
 

@@ -94,7 +94,7 @@ def mail_explain(finding: MailFinding = Depends(_own_finding), current: MailAcco
     try:
         return gmail.explain(db, current, finding)
     except AssistantError as exc:
-        return JSONResponse({"detail": str(exc), "code": exc.code, "provider_message": exc.provider_message},
+        return JSONResponse({"detail": exc.message, "code": exc.code, "provider_message": exc.provider_message},
                             status_code=exc.status_code)
 
 

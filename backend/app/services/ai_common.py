@@ -12,6 +12,7 @@ class AssistantError(RuntimeError):
     def __init__(self, message: str, code: str, status_code: int = 503,
                  provider_message: str = "") -> None:
         super().__init__(message)
+        self.message = message
         self.code = code
         self.status_code = status_code
         # The provider's own words, so that a person can see the exact reason.
