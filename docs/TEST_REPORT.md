@@ -49,15 +49,15 @@ server address.
 | --- | --- | --- |
 | Rules on the device | Self-test with a known official and an imitated address | Ready, version 2026.12 |
 | Server | `/session` and `/protection` asked by the application; stopped server | Connected; "Temporarily unavailable" without the server |
-| Gemini API | Five different questions with the real key | Five different generated answers in 48 seconds, then "Verified". The main model was overloaded at Google; `gemini-3.5-flash-lite` answered |
+| Gemini API | Five different questions with the real key | Five different generated answers in 48 seconds, then "Verified". Google refused the main model with "too many requests" (HTTP 429), and the second model `gemini-3.5-flash-lite` answered |
 | Gemini API | An invented key | Google refused it; "Connection error" |
-| Gmail | The connected mailbox after the update of the database | Still connected, checks every 15 minutes, no error. A new person on the same server sees "Sign-in required" |
+| Gmail | The connected mailbox after the update of the database | Still connected. The server itself started the checks every 15 minutes, without an error. A new person on the same server sees "Sign-in required" |
 | DNS | Existing and invented names | Existing ones resolved, invented ones not |
 | Google Safe Browsing | No key exists | "Not set up". An invented key was refused by Google: "Connection error". **Recognising dangerous pages was not tried** |
 | Lists of phishing sites | Real download, twice | 147,675 domains from CERT Polska and Phishing Army in 5 seconds. A listed address got 70 of 100; four well-known sites were not affected |
 
-Limits that are used up, a missing connection, and damaged downloads were tested with
-prepared answers only.
+Damaged downloads, unavailable sources of the lists, and all other errors of Google were
+tested with prepared answers only.
 
 ## Other real services
 
