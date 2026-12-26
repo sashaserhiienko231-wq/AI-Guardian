@@ -1,12 +1,19 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../app/design_system.dart';
+import '../app/motion.dart';
 import '../app/providers.dart';
 import '../app/strings.dart';
+import '../services/device_history.dart';
+import '../services/scan_report.dart';
+import 'dashboard_page.dart' show SourceSwitch;
 import 'shared_widgets.dart';
 
 class HistoryPage extends ConsumerStatefulWidget {
@@ -17,686 +24,510 @@ class HistoryPage extends ConsumerStatefulWidget {
 }
 
 class _HistoryPageState extends ConsumerState<HistoryPage> {
-  static const _pageSize = 20;
+  final _search = TextEditingController();
+  Timer? _searchDelay;
+  bool _showFilters = false;
 
-  final _searchController = TextEditingController();
-  Timer? _searchTimer;
-  List<dynamic>? _items;
-  String? _error;
-  String _scanType = 'all';
-  String _severity = 'all';
-  String _dateRange = 'all';
+  String _kind = '';
+  String _level = '';
+  String _period = '';
   String _sort = 'newest';
   int _page = 1;
-  int _total = 0;
-  bool _loading = true;
+
+  // State of the server history; the device history is read directly.
+  HistoryPageData? _serverPage;
+  Object? _serverError;
+  bool _loading = false;
+  int _request = 0;
+
+  bool get _onServer =>
+      ref.read(serverProvider).isConfigured && ref.read(serverHistoryProvider);
+
+  HistoryQuery get _query => HistoryQuery(
+    page: _page,
+    kind: ScanKind.values.asNameMap()[_kind],
+    level: RiskLevel.values.asNameMap()[_level],
+    period: _period.isEmpty ? null : _period,
+    sort: _sort,
+    search: _search.text.trim(),
+  );
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(_load);
+    if (_onServer) _load();
   }
 
   @override
   void dispose() {
-    _searchTimer?.cancel();
-    _searchController.dispose();
+    _searchDelay?.cancel();
+    _search.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    if (!_onServer) return;
+    // Only the answer to the latest request may change the list.
+    final request = ++_request;
     setState(() {
       _loading = true;
-      _error = null;
+      _serverError = null;
     });
-    final query = <String, String>{
-      'page': '$_page',
-      'limit': '$_pageSize',
-      'sort': _sort,
-    };
-    if (_scanType != 'all') query['scan_type'] = _scanType;
-    final search = _searchController.text.trim();
-    if (search.isNotEmpty) query['q'] = search;
-    final path = Uri(
-      path: '/api/v1/history',
-      queryParameters: query,
-    ).toString();
-
+    HistoryPageData? page;
+    Object? problem;
     try {
-      final response = await ref.read(apiProvider).getMap(path);
-      final items = response['items'];
-      if (items is! List) {
-        throw const FormatException('History response did not contain items.');
-      }
-      if (mounted) {
-        setState(() {
-          _items = items;
-          _total = response['total'] is num
-              ? (response['total'] as num).toInt()
-              : items.length;
-        });
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(
-          () => _error = friendlyApiError(
-            error,
-            ukrainian: ref.read(localeProvider),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
+      final address = Uri(
+        path: '/api/v1/history',
+        queryParameters: _query.toParameters(),
+      );
+      page = HistoryPageData.fromServer(
+        await ref.read(apiProvider).getMap(address.toString()),
+      );
+    } on DioException catch (error) {
+      problem = error;
+    } on FormatException catch (error) {
+      problem = error;
     }
-  }
-
-  void _searchChanged(String _) {
-    _searchTimer?.cancel();
-    _searchTimer = Timer(const Duration(milliseconds: 350), () {
-      if (!mounted) return;
-      setState(() => _page = 1);
-      _load();
+    if (!mounted || request != _request) return;
+    // The last entry of the last page was deleted: go one page back.
+    if (page != null && page.items.isEmpty && _page > 1) {
+      _page--;
+      return _load();
+    }
+    setState(() {
+      _loading = false;
+      _serverPage = page ?? _serverPage;
+      _serverError = problem;
     });
   }
 
-  void _changeScanType(String? value) {
-    if (value == null) return;
+  void _change(VoidCallback update) {
     setState(() {
-      _scanType = value;
+      update();
       _page = 1;
     });
     _load();
   }
 
-  void _changeSort(String? value) {
-    if (value == null) return;
-    setState(() {
-      _sort = value;
-      _page = 1;
-    });
-    _load();
+  void _onSearch(String _) {
+    _searchDelay?.cancel();
+    _searchDelay = Timer(
+      Duration(milliseconds: _onServer ? 350 : 120),
+      () => _change(() {}),
+    );
   }
 
-  Future<void> _delete(String id) async {
-    final strings = AppStrings(ref.read(localeProvider));
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        icon: const Icon(Icons.delete_outline, color: GuardianColors.danger),
-        title: Text(strings.deleteScan),
-        content: Text(strings.deleteScanConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(strings.cancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: GuardianColors.danger,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(strings.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
+  void _resetFilters() {
+    _searchDelay?.cancel();
+    _search.clear();
+    _change(() => _kind = _level = _period = '');
+  }
 
+  void _showError(Object error) => showNotice(
+    context,
+    friendlyApiError(error, ref.read(stringsProvider)),
+    icon: Icons.error_outline_rounded,
+  );
+
+  Future<void> _delete(HistoryEntry entry) async {
+    final strings = ref.read(stringsProvider);
+    final onServer = _onServer;
+    final confirmed = await confirmAction(
+      context,
+      title: strings.deleteScan,
+      content: Text(strings.deleteScanConfirm(onServer: onServer)),
+      confirmLabel: strings.delete,
+      cancelLabel: strings.cancel,
+      icon: Icons.delete_outline_rounded,
+    );
+    if (!confirmed || !mounted) return;
+    if (!onServer) {
+      await ref.read(deviceHistoryProvider).remove(entry.id);
+      return;
+    }
     try {
-      await ref.read(apiProvider).dio.delete('/api/v1/history/$id');
-      if (!mounted) return;
-      if ((_items?.length ?? 0) <= 1 && _page > 1) {
-        setState(() => _page -= 1);
+      await ref.read(apiProvider).delete('/api/v1/history/${entry.id}');
+    } on DioException catch (error) {
+      if (mounted) _showError(error);
+    }
+    if (mounted) await _load();
+  }
+
+  Future<void> _deleteAll() async {
+    final strings = ref.read(stringsProvider);
+    final onServer = _onServer;
+    var count = ref.read(deviceHistoryProvider).length;
+    if (onServer) {
+      try {
+        // The list can be filtered or out of date, but everything is deleted.
+        count = HistoryPageData.fromServer(
+          await ref.read(apiProvider).getMap('/api/v1/history?limit=1'),
+        ).total;
+      } on Exception catch (error) {
+        if (mounted) _showError(error);
+        return;
       }
-      await _load();
-    } catch (error) {
+      if (!mounted) return;
+    }
+    final confirmed = await confirmAction(
+      context,
+      title: strings.clearHistory,
+      content: Text(strings.clearHistoryConfirm(count, onServer: onServer)),
+      confirmLabel: strings.clearHistory,
+      cancelLabel: strings.cancel,
+      icon: Icons.delete_sweep_outlined,
+    );
+    if (!confirmed || !mounted) return;
+    if (!onServer) {
+      await ref.read(deviceHistoryProvider).clear();
+      return;
+    }
+    try {
+      await ref.read(apiProvider).delete('/api/v1/history');
+    } on DioException catch (error) {
+      if (mounted) _showError(error);
+    }
+    if (mounted) _change(() {});
+  }
+
+  Future<void> _export() async {
+    final strings = ref.read(stringsProvider);
+    try {
+      final csv = _onServer
+          ? await ref
+                .read(apiProvider)
+                .getText('/api/v1/history/export?format=csv')
+          : ref.read(deviceHistoryProvider).toCsv();
+      final desktop =
+          !kIsWeb &&
+          (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+      if (!desktop) {
+        if (mounted) await copyText(context, csv, strings.exportCopied);
+        return;
+      }
+      final folder =
+          await getDownloadsDirectory() ??
+          await getApplicationDocumentsDirectory();
+      final stamp = DateTime.now()
+          .toIso8601String()
+          .substring(0, 19)
+          .replaceAll(':', '-');
+      final file = File(
+        '${folder.path}${Platform.pathSeparator}ai-guardian-$stamp.csv',
+      );
+      // The mark tells Excel that the text is UTF-8.
+      await file.writeAsString('\uFEFF$csv', flush: true);
       if (mounted) {
-        setState(
-          () => _error = friendlyApiError(
-            error,
-            ukrainian: ref.read(localeProvider),
-          ),
+        showNotice(
+          context,
+          strings.exported(file.path),
+          icon: Icons.check_rounded,
+        );
+      }
+    } on DioException catch (error) {
+      if (mounted) _showError(error);
+    } on FileSystemException {
+      if (mounted) {
+        showNotice(
+          context,
+          strings.exportFailed,
+          icon: Icons.error_outline_rounded,
         );
       }
     }
   }
 
-  List<dynamic> _visibleItems() {
-    final now = DateTime.now();
-    final cutoff = switch (_dateRange) {
-      'day' => now.subtract(const Duration(days: 1)),
-      'week' => now.subtract(const Duration(days: 7)),
-      'month' => now.subtract(const Duration(days: 30)),
-      _ => null,
-    };
-
-    return (_items ?? [])
-        .where((item) {
-          if (item is! Map) return false;
-          final score = item['risk_score'] is num
-              ? item['risk_score'] as num
-              : null;
-          if (_severity == 'low' && (score == null || score >= 20)) {
-            return false;
-          }
-          if (_severity == 'elevated' &&
-              (score == null || score < 20 || score >= 40)) {
-            return false;
-          }
-          if (_severity == 'high' && (score == null || score < 40)) {
-            return false;
-          }
-          if (cutoff != null) {
-            final created = DateTime.tryParse(
-              item['created_at']?.toString() ?? '',
-            );
-            if (created == null || created.isBefore(cutoff)) return false;
-          }
-          return true;
-        })
-        .toList(growable: false);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final strings = AppStrings(ref.watch(localeProvider));
-    final visible = _visibleItems();
-    final pageCount = (_total / _pageSize).ceil().clamp(1, 1 << 30);
+    final strings = ref.watch(stringsProvider);
+    final history = ref.watch(deviceHistoryProvider);
+    final configured = ref.watch(serverProvider).isConfigured;
+    final onServer = ref.watch(serverHistoryProvider) && configured;
+    ref.listen(serverHistoryProvider, (_, _) {
+      _serverPage = null;
+      _change(() {});
+    });
 
-    return PageScaffold(
-      title: strings.threatHistory,
-      subtitle: strings.historySubtitle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SurfaceCard(
-            padding: const EdgeInsets.all(GuardianSpace.lg),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final stacked = constraints.maxWidth < 760;
-                final search = TextField(
-                  controller: _searchController,
-                  onChanged: _searchChanged,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    hintText: strings.searchHistory,
-                    suffixIcon: _searchController.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: strings.cancel,
-                            onPressed: () {
-                              _searchController.clear();
-                              _searchChanged('');
-                            },
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                  ),
-                );
-                final type = _FilterDropdown(
-                  label: strings.scanType,
-                  value: _scanType,
-                  items: [
-                    ('all', strings.allTypes),
-                    ('url', strings.urlType),
-                    ('email', strings.emailType),
-                    ('qr', strings.qrType),
-                  ],
-                  onChanged: _changeScanType,
-                );
-                final sort = _FilterDropdown(
-                  label: strings.sortBy,
-                  value: _sort,
-                  items: [
-                    ('newest', strings.newestFirst),
-                    ('oldest', strings.oldestFirst),
-                    ('risk_high', strings.highestRiskFirst),
-                    ('risk_low', strings.lowestRiskFirst),
-                  ],
-                  onChanged: _changeSort,
-                );
-                if (stacked) {
-                  return Column(
-                    children: [
-                      search,
-                      const SizedBox(height: GuardianSpace.md),
-                      type,
-                      const SizedBox(height: GuardianSpace.md),
-                      _buildLocalFilters(strings),
-                      const SizedBox(height: GuardianSpace.md),
-                      sort,
-                    ],
-                  );
-                }
-                return Column(
-                  children: [
-                    search,
-                    const SizedBox(height: GuardianSpace.md),
-                    Row(
-                      children: [
-                        Expanded(child: type),
-                        const SizedBox(width: GuardianSpace.md),
-                        Expanded(
-                          child: _FilterDropdown(
-                            label: strings.severity,
-                            value: _severity,
-                            items: [
-                              ('all', strings.allLevels),
-                              ('low', strings.lowRisk),
-                              ('elevated', strings.elevatedRisk),
-                              ('high', strings.highRisk),
-                            ],
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() => _severity = value);
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: GuardianSpace.md),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _FilterDropdown(
-                            label: strings.dateRange,
-                            value: _dateRange,
-                            items: [
-                              ('all', strings.anyDate),
-                              ('day', strings.lastDay),
-                              ('week', strings.lastWeek),
-                              ('month', strings.lastMonth),
-                            ],
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() => _dateRange = value);
-                              }
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: GuardianSpace.md),
-                        Expanded(child: sort),
-                      ],
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: GuardianSpace.lg),
-            ErrorPanel(
-              message: _error!,
-              retryLabel: strings.retry,
-              onRetry: _load,
-            ),
-          ],
-          const SizedBox(height: GuardianSpace.lg),
-          if (_loading && _items == null)
-            LoadingState(message: strings.loading)
-          else if (!_loading && _items != null && visible.isEmpty)
-            EmptyState(
-              icon: Icons.search_off_rounded,
-              title: _items!.isEmpty
-                  ? strings.noHistory
-                  : strings.noHistoryMatching,
-              message: _items!.isEmpty
-                  ? strings.noScansYet
-                  : strings.noHistoryMatching,
-              action: _items!.isEmpty
-                  ? FilledButton.icon(
-                      onPressed: () => context.go('/link'),
-                      icon: const Icon(Icons.radar_rounded),
-                      label: Text(strings.scanLink),
-                    )
-                  : null,
-            )
-          else
-            Column(
-              children: [
-                for (final item in visible)
-                  if (item is Map)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: GuardianSpace.md),
-                      child: _HistoryCard(
-                        item: item,
-                        strings: strings,
-                        onDelete: () => _delete(item['id']?.toString() ?? ''),
-                      ),
-                    ),
-              ],
-            ),
-          if (_total > _pageSize) ...[
-            const SizedBox(height: GuardianSpace.md),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: _page <= 1 || _loading
-                      ? null
-                      : () {
-                          setState(() => _page -= 1);
-                          _load();
-                        },
-                  icon: const Icon(Icons.chevron_left_rounded),
-                  label: Text(strings.previousPage),
-                ),
-                const SizedBox(width: GuardianSpace.lg),
-                Text('${strings.pageOf} $_page ${strings.of} $pageCount'),
-                const SizedBox(width: GuardianSpace.lg),
-                OutlinedButton.icon(
-                  onPressed: _page >= pageCount || _loading
-                      ? null
-                      : () {
-                          setState(() => _page += 1);
-                          _load();
-                        },
-                  icon: const Icon(Icons.chevron_right_rounded),
-                  label: Text(strings.nextPage),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLocalFilters(AppStrings strings) => Column(
-    children: [
-      _FilterDropdown(
-        label: strings.severity,
-        value: _severity,
-        items: [
-          ('all', strings.allLevels),
-          ('low', strings.lowRisk),
-          ('elevated', strings.elevatedRisk),
-          ('high', strings.highRisk),
-        ],
-        onChanged: (value) {
-          if (value != null) setState(() => _severity = value);
-        },
-      ),
-      const SizedBox(height: GuardianSpace.md),
-      _FilterDropdown(
-        label: strings.dateRange,
-        value: _dateRange,
-        items: [
-          ('all', strings.anyDate),
-          ('day', strings.lastDay),
-          ('week', strings.lastWeek),
-          ('month', strings.lastMonth),
-        ],
-        onChanged: (value) {
-          if (value != null) setState(() => _dateRange = value);
-        },
-      ),
-    ],
-  );
-}
-
-class _FilterDropdown extends StatelessWidget {
-  const _FilterDropdown({
-    required this.label,
-    required this.value,
-    required this.items,
-    required this.onChanged,
-  });
-
-  final String label;
-  final String value;
-  final List<(String, String)> items;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context) => InputDecorator(
-    decoration: InputDecoration(
-      labelText: label,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: GuardianSpace.md,
-        vertical: GuardianSpace.xs,
-      ),
-    ),
-    child: DropdownButtonHideUnderline(
-      child: DropdownButton<String>(
-        value: value,
-        isExpanded: true,
-        isDense: true,
-        items: [
-          for (final item in items)
-            DropdownMenuItem(value: item.$1, child: Text(item.$2)),
-        ],
-        onChanged: onChanged,
-      ),
-    ),
-  );
-}
-
-class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({
-    required this.item,
-    required this.strings,
-    required this.onDelete,
-  });
-
-  final Map item;
-  final AppStrings strings;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final score = item['risk_score'] is num ? item['risk_score'] as num : null;
-    final color = riskColor(score);
-    final type = strings.scanTypeLabel(item['scan_type']);
-    final category = riskLabel(strings, item['risk_category']);
-    final date = item['created_at']?.toString() ?? '';
-    final summary = item['summary']?.toString() ?? '';
-
-    return SurfaceCard(
-      padding: const EdgeInsets.symmetric(
-        horizontal: GuardianSpace.lg,
-        vertical: GuardianSpace.md,
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxWidth < 560;
-          final metadata = Wrap(
-            spacing: GuardianSpace.sm,
-            runSpacing: GuardianSpace.sm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              StatusBadge(label: category, color: color),
-              if (score != null)
-                StatusBadge(
-                  label: '${score.toInt()}/100',
-                  color: color,
-                  icon: Icons.speed_rounded,
-                ),
-            ],
-          );
-          final details = Expanded(
-            child: InkWell(
-              onTap: () => _showDetails(context),
-              borderRadius: BorderRadius.circular(GuardianRadius.small),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: GuardianSpace.xs),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      type,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (summary.isNotEmpty) ...[
-                      const SizedBox(height: GuardianSpace.xs),
-                      Text(
-                        summary,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    if (date.isNotEmpty) ...[
-                      const SizedBox(height: GuardianSpace.xs),
-                      Text(
-                        date,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          );
-
-          if (compact) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.shield_outlined, color: color),
-                    const SizedBox(width: GuardianSpace.sm),
-                    details,
-                    IconButton(
-                      key: Key('delete-${item['id']}'),
-                      tooltip: strings.delete,
-                      onPressed: onDelete,
-                      icon: const Icon(Icons.delete_outline_rounded),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: GuardianSpace.sm),
-                metadata,
-              ],
-            );
-          }
-
-          return Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(GuardianRadius.small),
-                ),
-                child: Icon(Icons.shield_outlined, color: color),
-              ),
-              const SizedBox(width: GuardianSpace.md),
-              details,
-              const SizedBox(width: GuardianSpace.md),
-              metadata,
-              const SizedBox(width: GuardianSpace.sm),
+    return ListenableBuilder(
+      listenable: history,
+      builder: (context, _) {
+        var page = onServer ? _serverPage : history.find(_query);
+        if (!onServer && page!.items.isEmpty && _page > 1) {
+          _page = 1;
+          page = history.find(_query);
+        }
+        final total = page?.total ?? 0;
+        return PageScaffold(
+          title: strings.threatHistory,
+          subtitle: strings.historySubtitle,
+          actions: [
+            if (total > 0) ...[
               IconButton(
-                key: Key('delete-${item['id']}'),
-                tooltip: strings.delete,
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline_rounded),
+                tooltip: strings.exportHistory,
+                onPressed: _export,
+                icon: const Icon(Icons.download_rounded),
+              ),
+              IconButton(
+                tooltip: strings.clearHistory,
+                onPressed: _deleteAll,
+                icon: const Icon(Icons.delete_sweep_outlined),
+              ),
+            ],
+          ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (configured) ...[
+                SourceSwitch(strings: strings),
+                const SizedBox(height: GuardianSpace.md),
+              ],
+              _filters(strings),
+              const SizedBox(height: GuardianSpace.md),
+              if (onServer && _serverError != null)
+                NoticePanel(
+                  icon: Icons.cloud_off_rounded,
+                  color: context.palette.danger,
+                  message: friendlyApiError(_serverError!, strings),
+                  action: Wrap(
+                    children: [
+                      TextButton(onPressed: _load, child: Text(strings.retry)),
+                      TextButton(
+                        onPressed: () => ref
+                            .read(serverHistoryProvider.notifier)
+                            .useServer(false),
+                        child: Text(strings.showDeviceHistory),
+                      ),
+                    ],
+                  ),
+                )
+              else if (page == null)
+                LoadingBlocks(label: strings.loading, count: 5)
+              else
+                _results(page, strings),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _filters(AppStrings strings) {
+    Widget choice(
+      String label,
+      String value,
+      Map<String, String> options,
+      ValueChanged<String> onChanged,
+    ) => DropdownButtonFormField<String>(
+      key: ValueKey('$label-$value-${strings.uk}'),
+      initialValue: value,
+      isExpanded: true,
+      borderRadius: BorderRadius.circular(GuardianRadius.small),
+      dropdownColor: context.palette.surfaceHigh,
+      decoration: InputDecoration(labelText: label),
+      items: [
+        for (final MapEntry(:key, :value) in options.entries)
+          DropdownMenuItem(
+            value: key,
+            child: Text(value, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (value) => _change(() => onChanged(value!)),
+    );
+
+    final search = TextField(
+      controller: _search,
+      onChanged: _onSearch,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: strings.searchHistory,
+        prefixIcon: const Icon(Icons.search_rounded),
+      ),
+    );
+    final choices = [
+      choice(strings.scanType, _kind, {
+        '': strings.allTypes,
+        for (final kind in ScanKind.values) kind.name: strings.kind(kind),
+      }, (value) => _kind = value),
+      choice(strings.severity, _level, {
+        '': strings.allLevels,
+        for (final level in RiskLevel.values.reversed)
+          level.name: strings.level(level),
+      }, (value) => _level = value),
+      choice(strings.dateRange, _period, {
+        '': strings.anyDate,
+        'day': strings.lastDay,
+        'week': strings.lastWeek,
+        'month': strings.lastMonth,
+      }, (value) => _period = value),
+      choice(strings.sortBy, _sort, {
+        'newest': strings.newestFirst,
+        'oldest': strings.oldestFirst,
+        'risk_high': strings.highestRiskFirst,
+        'risk_low': strings.lowestRiskFirst,
+      }, (value) => _sort = value),
+    ];
+    final active = [_kind, _level, _period].where((v) => v.isNotEmpty).length;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 700) {
+          return Column(
+            children: [
+              search,
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  for (final (index, item) in choices.indexed) ...[
+                    if (index > 0) const SizedBox(width: 12),
+                    Expanded(child: item),
+                  ],
+                ],
               ),
             ],
           );
-        },
-      ),
-    );
-  }
-
-  void _showDetails(BuildContext context) {
-    final indicators = item['indicators'] is List
-        ? (item['indicators'] as List)
-              .map(
-                (indicator) => indicator is Map
-                    ? indicator['title']?.toString() ??
-                          indicator['description']?.toString() ??
-                          ''
-                    : indicator.toString(),
-              )
-              .where((value) => value.isNotEmpty)
-              .toList()
-        : const <String>[];
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(strings.scanDetails),
-        content: SizedBox(
-          width: 560,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+        }
+        return Column(
+          children: [
+            Row(
               children: [
-                _DetailField(
-                  label: strings.scanType,
-                  value: strings.scanTypeLabel(item['scan_type']),
-                ),
-                _DetailField(
-                  label: strings.severity,
-                  value: riskLabel(strings, item['risk_category']),
-                ),
-                _DetailField(
-                  label: strings.securityScore,
-                  value: item['risk_score']?.toString() ?? '—',
-                ),
-                _DetailField(
-                  label: strings.scanSummary,
-                  value: item['summary']?.toString() ?? '—',
-                ),
-                if (item['created_at'] != null)
-                  _DetailField(
-                    label: strings.dateRange,
-                    value: item['created_at'].toString(),
-                  ),
-                if (indicators.isNotEmpty) ...[
-                  const SizedBox(height: GuardianSpace.md),
-                  SectionHeading(strings.indicatorTitle),
-                  for (final indicator in indicators)
-                    Padding(
-                      padding: const EdgeInsets.only(top: GuardianSpace.sm),
-                      child: Text('• $indicator'),
+                Expanded(child: search),
+                const SizedBox(width: GuardianSpace.sm),
+                Badge(
+                  isLabelVisible: active > 0,
+                  label: Text('$active'),
+                  backgroundColor: context.palette.primary,
+                  textColor: Colors.white,
+                  child: IconButton.outlined(
+                    tooltip: strings.severity,
+                    isSelected: _showFilters,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(54, 54),
+                      side: BorderSide(color: context.palette.outline),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          GuardianRadius.small,
+                        ),
+                      ),
                     ),
-                ],
+                    onPressed: () =>
+                        setState(() => _showFilters = !_showFilters),
+                    icon: const Icon(Icons.tune_rounded),
+                  ),
+                ),
               ],
             ),
-          ),
+            AnimatedSize(
+              duration: Motion.of(context, Motion.normal),
+              curve: Motion.curve,
+              alignment: Alignment.topCenter,
+              child: _showFilters
+                  ? Column(
+                      children: [
+                        for (final item in choices) ...[
+                          const SizedBox(height: 14),
+                          item,
+                        ],
+                      ],
+                    )
+                  : const SizedBox(width: double.infinity),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _results(HistoryPageData page, AppStrings strings) {
+    if (page.items.isEmpty) {
+      final filtered = _query.isFiltered;
+      return SurfaceCard(
+        child: EmptyState(
+          icon: filtered
+              ? Icons.filter_alt_off_outlined
+              : Icons.history_rounded,
+          title: filtered ? strings.noHistoryMatching : strings.noHistory,
+          message: filtered
+              ? strings.noHistoryMatchingText
+              : strings.noHistoryText,
+          action: filtered
+              ? TextButton(
+                  onPressed: _resetFilters,
+                  child: Text(strings.resetFilters),
+                )
+              : null,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(strings.cancel),
-          ),
-        ],
+      );
+    }
+    final pages = (page.total / HistoryQuery.pageSize).ceil();
+    return AnimatedOpacity(
+      opacity: _loading ? 0.55 : 1,
+      duration: Motion.of(context, Motion.fast),
+      child: SurfaceCard(
+        padding: const EdgeInsets.all(GuardianSpace.md),
+        child: Column(
+          children: [
+            for (final (index, entry) in page.items.indexed) ...[
+              if (index > 0) const Divider(),
+              Reveal(
+                key: ValueKey(entry.id),
+                order: index,
+                child: HistoryTile(
+                  entry: entry,
+                  strings: strings,
+                  onTap: () => showHistoryDetails(
+                    context,
+                    entry,
+                    strings,
+                    ref.read(securityEngineProvider),
+                  ),
+                  trailing: IconButton(
+                    key: Key('delete-${entry.id}'),
+                    tooltip: strings.deleteScan,
+                    onPressed: () => _delete(entry),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                  ),
+                ),
+              ),
+            ],
+            if (pages > 1) ...[
+              const Divider(),
+              const SizedBox(height: GuardianSpace.sm),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: strings.previousPage,
+                    onPressed: _page > 1 && !_loading
+                        ? () => _goTo(_page - 1)
+                        : null,
+                    icon: const Icon(Icons.chevron_left_rounded),
+                  ),
+                  const SizedBox(width: GuardianSpace.sm),
+                  Flexible(
+                    child: Text(
+                      strings.pageOf(_page, pages),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(width: GuardianSpace.sm),
+                  IconButton(
+                    tooltip: strings.nextPage,
+                    onPressed: _page < pages && !_loading
+                        ? () => _goTo(_page + 1)
+                        : null,
+                    icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
-}
 
-class _DetailField extends StatelessWidget {
-  const _DetailField({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: GuardianSpace.md),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: GuardianSpace.xs),
-        SelectableText(value),
-      ],
-    ),
-  );
+  void _goTo(int page) {
+    setState(() => _page = page);
+    _load();
+  }
 }

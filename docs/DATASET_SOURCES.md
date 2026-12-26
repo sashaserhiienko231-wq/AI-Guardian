@@ -1,5 +1,15 @@
 # Dataset Sources
 
+## Lists of phishing sites
+
+They are not part of the repository or the application. A server downloads them, see
+[Configuration](CONFIGURATION.md).
+
+- [CERT Polska](https://cert.pl/en/posts/2020/03/malicious_domains/): free for every purpose.
+- [Phishing Army](https://phishing.army): non-commercial use, because of its own sources.
+- [Google Safe Browsing](https://developers.google.com/safe-browsing/terms): only with a key,
+  non-commercial use. Advisory provided by Google.
+
 ## PhiUSIIL Phishing URL Dataset
 
 - Source: UCI Machine Learning Repository, dataset ID 967.

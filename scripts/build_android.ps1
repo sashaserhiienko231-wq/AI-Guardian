@@ -1,21 +1,23 @@
+# Builds the Android release for testing: build\AI-Guardian-Android.apk
+# Without a configured production key it is signed with the debug certificate of
+# this computer. Install it on your own phone, but do not publish it; see
+# build_android_production.ps1.
 $ErrorActionPreference = "Stop"
-$root = Resolve-Path "$PSScriptRoot\.."
-$source = Join-Path $root "apps\mobile"
-$stage = "F:\ai_guardian_android_release"
-$gradleHome = "F:\ai_guardian_gradle"
-$tmp = "F:\ai_guardian_tmp"
-New-Item -ItemType Directory -Force $stage,$gradleHome,$tmp | Out-Null
-Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force $stage | Out-Null
-robocopy $source $stage /E /XD build .dart_tool android\.gradle android\build windows\flutter\ephemeral .idea
-if ($LASTEXITCODE -gt 8) { throw "Failed to stage Android project" }
-Set-Location $stage
-$env:GRADLE_USER_HOME = $gradleHome
-$env:TEMP = $tmp
-$env:TMP = $tmp
-flutter pub get
-flutter build apk --debug --no-pub
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$artifactDir = Join-Path $root "artifacts\android\debug"
-New-Item -ItemType Directory -Force $artifactDir | Out-Null
-Copy-Item -Force "$stage\build\app\outputs\flutter-apk\app-debug.apk" "$artifactDir\ai_guardian-v2-debug.apk"
+. "$PSScriptRoot\project_path.ps1"
+
+$previous = $env:AI_GUARDIAN_ALLOW_DEBUG_SIGNING
+$env:AI_GUARDIAN_ALLOW_DEBUG_SIGNING = "true"
+try {
+    Invoke-InProject {
+        Push-Location "apps\mobile"
+        try {
+            Invoke-Checked flutter @("build", "apk", "--release")
+        }
+        finally { Pop-Location }
+        Copy-Item -Force "apps\mobile\build\app\outputs\flutter-apk\app-release.apk" `
+            "build\AI-Guardian-Android.apk"
+        $hash = (Get-FileHash "build\AI-Guardian-Android.apk" -Algorithm SHA256).Hash
+        Write-Host "build\AI-Guardian-Android.apk SHA-256: $hash"
+    }
+}
+finally { $env:AI_GUARDIAN_ALLOW_DEBUG_SIGNING = $previous }

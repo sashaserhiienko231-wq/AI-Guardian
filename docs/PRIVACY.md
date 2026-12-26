@@ -1,10 +1,57 @@
 # Privacy
 
-Password values are analyzed locally in Flutter and are not sent to the backend,
-stored in SQLite/PostgreSQL, written to logs, or sent to AI providers.
+## Without a server
 
-Email bodies are accepted for analysis but are not persisted. Scan history stores
-scan type, score, category, sanitized indicators, a short summary, and timestamp.
+The application has no account, no advertising, and no analytics. One function uses the
+internet: the leak check of a password, and only after you press its button.
 
-AI provider requests contain only the user's assistant message. API keys are read
-from environment variables and must never be committed.
+- Passwords are reviewed in memory. They are not stored, logged, or sent. The leak check
+  sends the first 5 of 40 characters of a hash to Have I Been Pwned, which cannot tell
+  the password from them. Only the number of checks is counted.
+- The history is a file on the device. It keeps the site name or the sender domain,
+  the signs, the score, and the time, but not the full address, the text of a
+  message, or the content of a QR code.
+- The Windows process review reads the names and paths of running programs, shows
+  them, and stores nothing.
+- Pictures with QR codes are read on the device. The camera is on only while the
+  scanner looks for a code. The usage reports of the barcode library are removed
+  from the Android application.
+- Android backups do not include the data of the application.
+
+## With your own server
+
+Everything the server keeps belongs to the personal key of the application, so people on one
+server do not see each other's data. The owner of the server could.
+
+The checked link, message, or QR content and the questions to the assistant are
+sent to the address you entered. The server stores the same limited history as the
+application. Passwords and the list of processes are never sent.
+
+The server downloads lists of phishing sites and compares addresses itself. Its operator
+decides about two outside services:
+
+- Google Safe Browsing receives the checked address when its key is set.
+- Gemini or OpenAI receives the conversation when it is the selected provider. On the free
+  plan of Gemini, Google may use this content to improve its products.
+
+## Gmail
+
+Nothing is read until you connect a mailbox on Google's page. The server can then read
+messages, but not send, change, or delete them.
+
+- Checked messages are not stored. Of a suspicious one the server keeps the sender, the
+  subject, the domains of its links, and the signs of fraud.
+- Gemini receives a shortened text of suspicious messages only after a separate consent.
+  Links, codes, and numbers are removed first. Withdrawing the consent deletes the
+  explanations.
+- Disconnecting cancels the permission at Google and deletes the results. After 90 days
+  without the application, the server does this by itself.
+
+The access token is kept by the protected storage of the system.
+
+## Deleting
+
+One check, or all of them, can be deleted in the application. Older checks are
+deleted automatically when a period is chosen in Settings, and on the server after
+`HISTORY_RETENTION_DAYS`. The results of the mail check can be deleted one by one or
+together.

@@ -29,6 +29,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // The notification library needs newer Java classes on old Android versions.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     kotlinOptions {
@@ -36,10 +38,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.ai_guardian"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        // Google Play does not accept identifiers that start with com.example.
+        applicationId = "com.aiguardian.mobile"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -56,15 +56,26 @@ android {
             val keyAliasValue = signingValue("AI_GUARDIAN_KEY_ALIAS", "keyAlias")
             val keyPasswordValue = signingValue("AI_GUARDIAN_KEY_PASSWORD", "keyPassword")
 
-            if (releaseTaskRequested &&
+            // A test build may be signed with the debug certificate of this
+            // computer, but only on request and never by accident.
+            val debugSigning = System.getenv("AI_GUARDIAN_ALLOW_DEBUG_SIGNING") == "true"
+            val productionSigning = storeFileValue != null
+
+            if (releaseTaskRequested && !(debugSigning && !productionSigning) &&
                 (storeFileValue == null || storePasswordValue == null ||
                     keyAliasValue == null || keyPasswordValue == null)
             ) {
                 throw GradleException(
                     "Production release signing is not configured. Set AI_GUARDIAN_KEYSTORE, " +
                         "AI_GUARDIAN_STORE_PASSWORD, AI_GUARDIAN_KEY_ALIAS, and " +
-                        "AI_GUARDIAN_KEY_PASSWORD, or provide android/key.properties.",
+                        "AI_GUARDIAN_KEY_PASSWORD, or provide android/key.properties. " +
+                        "For a test build that must not be published, set " +
+                        "AI_GUARDIAN_ALLOW_DEBUG_SIGNING=true.",
                 )
+            }
+            if (debugSigning && !productionSigning) {
+                logger.warn("The release build is signed with the DEBUG certificate. Do not publish it.")
+                signingConfig = signingConfigs.getByName("debug")
             }
             if (storeFileValue != null && storePasswordValue != null &&
                 keyAliasValue != null && keyPasswordValue != null
@@ -89,4 +100,8 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

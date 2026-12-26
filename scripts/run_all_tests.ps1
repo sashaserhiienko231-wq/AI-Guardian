@@ -1,12 +1,16 @@
+# Runs every automatic check of the server and of the application.
 $ErrorActionPreference = "Stop"
-$root = Resolve-Path "$PSScriptRoot\.."
-Push-Location "$root\backend"
-python -m pytest -q
-if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
-Pop-Location
-Push-Location "$root\apps\mobile"
-flutter analyze
-if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
-flutter test
-if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
-Pop-Location
+. "$PSScriptRoot\project_path.ps1"
+
+Invoke-InProject {
+    Push-Location "backend"
+    try { Invoke-Checked (Get-ServerPython) @("-m", "pytest", "-q") }
+    finally { Pop-Location }
+
+    Push-Location "apps\mobile"
+    try {
+        Invoke-Checked flutter @("analyze")
+        Invoke-Checked flutter @("test")
+    }
+    finally { Pop-Location }
+}

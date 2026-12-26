@@ -1,5 +1,9 @@
 # Final Acceptance Status
 
+> [!NOTE]
+> This is a record of version 2.0.0. For the current version see the
+> [Test Report](TEST_REPORT.md) and the [Build Guide](BUILD_GUIDE.md).
+
 | Component | Status | Confirmation |
 | --- | --- | --- |
 | Backend | PASSED | 35 backend tests passed |

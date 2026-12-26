@@ -3,265 +3,220 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/design_system.dart';
+import '../app/emblem.dart';
+import '../app/motion.dart';
 import '../app/providers.dart';
 import '../app/strings.dart';
 import '../services/process_scanner.dart';
+import 'scanner_pages.dart';
+import 'shared_widgets.dart';
 
 class ProcessSafetyPage extends ConsumerStatefulWidget {
-  const ProcessSafetyPage({super.key});
+  const ProcessSafetyPage({super.key, this.scanner = const ProcessScanner()});
+
+  final ProcessScanner scanner;
 
   @override
   ConsumerState<ProcessSafetyPage> createState() => _ProcessSafetyPageState();
 }
 
 class _ProcessSafetyPageState extends ConsumerState<ProcessSafetyPage> {
-  final ProcessScanner _scanner = ProcessScanner();
   ProcessScanReport? _report;
-  String? _error;
-  bool _scanning = false;
+  bool _busy = false;
+  bool _failed = false;
 
   Future<void> _scan() async {
     setState(() {
-      _scanning = true;
-      _error = null;
-      _report = null;
+      _busy = true;
+      _failed = false;
     });
     try {
-      final result = await _scanner.scan();
-      if (mounted) setState(() => _report = result);
-    } on PlatformException {
+      final report = await widget.scanner.scan();
+      if (mounted) setState(() => _report = report);
+    } on PlatformException catch (error) {
+      debugPrint('Process scan: $error');
       if (mounted) {
-        setState(
-          () => _error = AppStrings(ref.read(localeProvider)).processReadError,
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(
-          () => _error = error is UnsupportedError
-              ? AppStrings(ref.read(localeProvider)).platformUnavailable
-              : AppStrings(ref.read(localeProvider)).unexpectedError,
-        );
+        setState(() {
+          _report = null;
+          _failed = true;
+        });
       }
     } finally {
-      if (mounted) setState(() => _scanning = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final strings = AppStrings(ref.watch(localeProvider));
-
+    final strings = ref.watch(stringsProvider);
+    final palette = context.palette;
+    final report = _report;
+    if (!ProcessScanner.isSupported) {
+      return PageScaffold(
+        title: strings.processSafety,
+        subtitle: strings.processSubtitle,
+        child: SurfaceCard(
+          child: EmptyState(
+            icon: Icons.desktop_windows_outlined,
+            title: strings.platformUnavailable,
+            message: strings.platformUnavailableText,
+          ),
+        ),
+      );
+    }
+    final (state, title, text) = _busy
+        ? (ShieldState.scanning, strings.checkProcesses, strings.loading)
+        : report == null
+        ? (ShieldState.idle, strings.processIdle, strings.processIdleText)
+        : report.findings.isEmpty
+        ? (ShieldState.safe, strings.processClean, strings.processCleanText)
+        : (
+            ShieldState.warning,
+            strings.processesFound(report.findings.length),
+            strings.processReviewAdvice,
+          );
     return PageScaffold(
       title: strings.processSafety,
       subtitle: strings.processSubtitle,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1050),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SurfaceCard(
-                accent: GuardianColors.cyan,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      maxWidth: 960,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SurfaceCard(
+            accent: report == null || _busy
+                ? null
+                : report.findings.isEmpty
+                ? palette.success
+                : palette.warning,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    const Icon(
-                      Icons.info_outline_rounded,
-                      color: GuardianColors.cyan,
-                    ),
+                    ShieldEmblem(state: state, size: 112),
                     const SizedBox(width: GuardianSpace.md),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          StatusBadge(
-                            label: strings.windowsOnly,
-                            color: GuardianColors.cyan,
-                            icon: Icons.desktop_windows_outlined,
-                          ),
-                          const SizedBox(height: GuardianSpace.md),
-                          Text(strings.processSafetyDisclosure),
-                        ],
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: context.text.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: GuardianSpace.xs),
+                            Text(
+                              text,
+                              style: context.text.bodyMedium?.copyWith(
+                                color: palette.muted,
+                              ),
+                            ),
+                            if (report != null && !_busy)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  strings.processTotals(
+                                    report.checked,
+                                    report.unreadable,
+                                  ),
+                                  style: context.text.bodySmall?.copyWith(
+                                    color: palette.muted,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: GuardianSpace.md),
+                PrimaryButton(
+                  label: strings.runProcessCheck,
+                  icon: Icons.play_arrow_rounded,
+                  busy: _busy,
+                  onPressed: _scan,
+                ),
+                const SizedBox(height: 12),
+                PrivacyNote(strings.processDisclosure),
+              ],
+            ),
+          ),
+          if (_failed)
+            Padding(
+              padding: const EdgeInsets.only(top: 20),
+              child: ErrorPanel(
+                message: strings.processReadError,
+                retryLabel: strings.retry,
+                onRetry: _scan,
+              ),
+            ),
+          if (report != null && !_busy)
+            for (final (index, finding) in report.findings.indexed)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Reveal(
+                  key: ValueKey('${finding.processId}${finding.path}'),
+                  order: index,
+                  child: _FindingCard(finding: finding, strings: strings),
                 ),
               ),
-              if (!ProcessScanner.isSupported) ...[
-                const SizedBox(height: GuardianSpace.lg),
-                SurfaceCard(
-                  child: ListTile(
-                    leading: const Icon(Icons.desktop_windows_outlined),
-                    title: Text(strings.platformUnavailable),
-                  ),
-                ),
-              ] else ...[
-                const SizedBox(height: GuardianSpace.lg),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilledButton.icon(
-                    onPressed: _scanning ? null : _scan,
-                    icon: _scanning
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.manage_search_rounded),
-                    label: Text(
-                      _scanning
-                          ? strings.scanningProcesses
-                          : strings.runProcessCheck,
-                    ),
-                  ),
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: GuardianSpace.lg),
-                  _ProcessError(
-                    message: _error!,
-                    label: strings.retry,
-                    onRetry: _scan,
-                  ),
-                ],
-                if (_report case final report?) ...[
-                  const SizedBox(height: GuardianSpace.xl),
-                  if (report.findings.isEmpty)
-                    SurfaceCard(
-                      accent: GuardianColors.success,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(
-                            Icons.check_circle_outline_rounded,
-                            color: GuardianColors.success,
-                          ),
-                          const SizedBox(width: GuardianSpace.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  strings.noProcessesMatched,
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(height: GuardianSpace.sm),
-                                Text(strings.processNoGuarantee),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else ...[
-                    SurfaceCard(
-                      accent: GuardianColors.warning,
-                      color: GuardianColors.warning.withValues(
-                        alpha: Theme.of(context).brightness == Brightness.dark
-                            ? 0.08
-                            : 0.12,
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.warning_amber_rounded,
-                            color: GuardianColors.warning,
-                          ),
-                          const SizedBox(width: GuardianSpace.md),
-                          Expanded(
-                            child: Text(
-                              '${report.findings.length} ${strings.processesNeedReview}',
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                          if (report.unreadableProcesses > 0)
-                            Text(
-                              '${report.unreadableProcesses} ${strings.unreadableProcesses}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: GuardianSpace.md),
-                    Text(
-                      strings.processReviewAdvice,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: GuardianSpace.md),
-                    for (final finding in report.findings)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: GuardianSpace.sm,
-                        ),
-                        child: SurfaceCard(
-                          padding: const EdgeInsets.all(GuardianSpace.lg),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.running_with_errors_outlined,
-                                color: GuardianColors.warning,
-                              ),
-                              const SizedBox(width: GuardianSpace.md),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      finding.name,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    const SizedBox(height: GuardianSpace.xs),
-                                    SelectableText(
-                                      'PID ${finding.processId} · ${strings.processFindingReason}',
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ],
-              ],
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
 }
 
-class _ProcessError extends StatelessWidget {
-  const _ProcessError({
-    required this.message,
-    required this.label,
-    required this.onRetry,
-  });
+class _FindingCard extends StatelessWidget {
+  const _FindingCard({required this.finding, required this.strings});
 
-  final String message;
-  final String label;
-  final VoidCallback onRetry;
+  final ProcessFinding finding;
+  final AppStrings strings;
 
   @override
-  Widget build(BuildContext context) => SurfaceCard(
-    accent: GuardianColors.danger,
-    child: Row(
-      children: [
-        const Icon(Icons.error_outline, color: GuardianColors.danger),
-        const SizedBox(width: GuardianSpace.md),
-        Expanded(child: Text(message)),
-        TextButton(onPressed: onRetry, child: Text(label)),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return SurfaceCard(
+      padding: const EdgeInsets.all(GuardianSpace.md),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          IconTile(Icons.memory_outlined, color: palette.warning),
+          const SizedBox(width: GuardianSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${finding.name} · PID ${finding.processId}',
+                  style: context.text.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                SelectableText(
+                  finding.path,
+                  style: context.text.bodySmall?.copyWith(color: palette.muted),
+                ),
+                const SizedBox(height: GuardianSpace.sm),
+                for (final reason in finding.reasons)
+                  Text(
+                    strings.processReason(reason),
+                    style: context.text.bodyMedium,
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: strings.copyPath,
+            onPressed: () => copyText(context, finding.path, strings.copied),
+            icon: const Icon(Icons.copy_rounded, size: 19),
+          ),
+        ],
+      ),
+    );
+  }
 }

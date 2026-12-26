@@ -24,4 +24,6 @@
    500 responses were hardened.
 8. Password assessment remains local in Flutter and has no password history API.
 9. Production mode now fails closed if `API_AUTH_TOKEN` is missing.
-10. Flutter supports a build-time `API_AUTH_TOKEN` header for protected API access.
+10. The access token is entered in the application and kept by the protected storage of
+    the system. The earlier build-time token was removed, because anyone could read it
+    from the installed application.

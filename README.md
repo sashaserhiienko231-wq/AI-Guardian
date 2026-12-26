@@ -1,8 +1,9 @@
 # AI Guardian
 
-AI Guardian is a cross-platform cybersecurity application that provides URL,
-QR, email, and password safety analysis through a Flutter client and FastAPI
-backend.
+AI Guardian checks links, QR codes, messages, and passwords for signs of fraud.
+The Flutter application for Android and Windows does every check on the device,
+without an account or a connection. An optional FastAPI server of your own adds
+DNS and reputation checks, generative AI answers, and a shared history.
 
 > [!WARNING]
 > AI Guardian is a security assistance tool. It cannot guarantee detection of
@@ -10,27 +11,38 @@ backend.
 
 ## Features
 
-- URL analysis with heuristic indicators, SSRF protection, and trained ML inference
-- QR preview, live mobile/web scanning, image fallback, and unknown safety state
-- Email text analysis
-- On-device password strength analysis
-- Manual, read-only Windows process check for processes running from Temp or Downloads folders
-- AI assistant integration for local/Ollama or OpenAI providers
-- Scan history, search, details, deletion, and export
-- SQLite development database and PostgreSQL production support
-- Optional bearer authentication for protected backend endpoints
+- Link scanner: imitated brands, look-alike letters, shorteners, hidden redirects,
+  risky files, unencrypted and numeric addresses
+- QR scanner: the camera on Android; a file, drag and drop, or a screenshot from
+  the clipboard on Windows. Nothing is opened automatically
+- Message check: pressure, requests for codes and payments, dangerous links and
+  attachments, SPF, DKIM and DMARC headers
+- Gmail protection: new messages are read (never changed) through a server, suspicious ones
+  are explained, and a notification appears. Every person connects their own mailbox
+- Protection sources: a panel with the real state of the rules, server, Gemini, Gmail, DNS,
+  Google Safe Browsing, and the lists of phishing sites
+- Password center: common passwords and their variants, names of services, habits,
+  strength, a generator, and a search in known leaks that never sends the password
+- Assistant: Gemini answers any question and remembers the conversation; also Ollama
+  or OpenAI through the server, and a built-in guide without one
+- History with search, filters, details, deletion, retention, and CSV export
+- Learning center: 31 lessons on three levels with practical tasks, tests, and progress,
+  in Ukrainian and English
+- Windows only: a manual, read-only review of where running programs are located
+
+A result says "could not determine" when nothing confirms that a site is
+trustworthy. The absence of warning signs is never shown as "safe".
 
 ## Supported platforms
 
-- Android
-- Windows
-- Web
-- Flutter source support for additional platforms is present, but CI is currently
-  focused on the tested Android, Windows, and web workflows
+- Android 7.0 or later
+- Windows 10 and 11, 64-bit
+- Web: builds from the same source, keeps the history only until the page is closed
 
-The process check is available only in the Windows desktop app. It uses a
-location heuristic, may flag legitimate software, and is not a full malware
-scanner or a guarantee that a process is malicious or safe.
+The iOS, macOS, and Linux folders come from the Flutter template and are not tested.
+
+The process review is a location and name heuristic. It can list legitimate
+software and is not an antivirus.
 
 ## Technology stack
 
@@ -43,18 +55,20 @@ scanner or a guarantee that a process is malicious or safe.
 
 ## Architecture
 
-The Flutter application communicates with the FastAPI backend. The backend
-validates and analyzes user-provided content, persists scan metadata, and
-serves trained URL model predictions separately from heuristic results.
-
 ```text
-Flutter client
-  -> FastAPI API
-  -> Security analysis + ML inference
-  -> SQLite (development) or PostgreSQL (production)
+Flutter application
+  -> rules, URL model, guide and lessons on the device (works offline)
+  -> optional: FastAPI server
+       -> the same rules and model, DNS, Google Safe Browsing
+       -> lists of phishing sites (CERT Polska, Phishing Army), updated every 6 hours
+       -> Gemini, Ollama, or OpenAI for the assistant
+       -> Gmail, read-only, with the consent of the person
+       -> SQLite (default) or PostgreSQL
 ```
 
-See [Architecture](docs/ARCHITECTURE.md) and
+The rules, the guide, and the model weights are JSON files shared by both
+engines. A test keeps the copies identical and compares the verdicts. See
+[Architecture](docs/ARCHITECTURE.md) and
 [API documentation](docs/API_DOCUMENTATION.md).
 
 ## Machine Learning
@@ -65,73 +79,64 @@ PhiUSIIL phishing URL dataset. The test metrics in
 split. They do not guarantee performance on every real-world or newly observed
 population.
 
-The ML prediction is probabilistic and is not a confirmed malware verdict.
+The estimate covers the site address only, because every legitimate address in
+the training data is a home page. It is shown next to the verdict and does not
+change it.
+
 Dataset attribution and license details are in
 [Dataset Sources](docs/DATASET_SOURCES.md). PhiUSIIL is CC BY 4.0; this dataset
 license does not license the AI Guardian application itself.
 
 ## Security
 
-- URL credentials and unsupported schemes are rejected
-- Private, loopback, link-local, reserved, and nonstandard destinations are rejected
-- DNS resolution is checked before URL analysis
-- Arbitrary URL fetching and redirect following are not implemented
-- Passwords are assessed locally and are not sent to the backend
-- Optional API bearer authorization and request/AI rate limits are enforced
-- Security headers and CORS settings are configurable
+- Passwords are reviewed on the device and are never sent or stored. The leak check
+  sends 5 of the 40 characters of a hash to Have I Been Pwned
+- Gmail: read-only permission, encrypted on the server, revoked when you disconnect
+- People on one server do not see each other's history, lessons, or mail; its owner could
+- The history keeps the site name or the sender domain, not the full address or text
+- The access token is kept in the protected storage of the system
+- Plain HTTP is accepted only for a server on this computer or in a local network
+- The server refuses private, loopback, and reserved destinations and never opens
+  the links it checks
+- With `API_AUTH_TOKEN` set, every endpoint except the health checks needs the token
+- Body size, request, and assistant limits are enforced
 
-Read [Security](docs/SECURITY.md) and
+Read [Security](docs/SECURITY.md), [Privacy](docs/PRIVACY.md), and
 [Security Review](SECURITY-REVIEW.md).
 
 ## Backend setup
 
 ```powershell
-cd backend
-python -m pip install -r requirements.txt
-Copy-Item ..\.env.example ..\.env
-python -m uvicorn app.main:app --reload --port 8000
+scripts\setup.ps1
+Copy-Item .env.example .env
+scripts\start_backend.ps1
 ```
 
-API documentation is available at `http://localhost:8000/docs`.
+The API documentation is at `http://127.0.0.1:8000/docs`. Enter the address of
+the server in the settings of the application. All variables are described in
+[Configuration](docs/CONFIGURATION.md).
 
 ## Flutter setup
 
 ```powershell
 cd apps/mobile
 flutter pub get
-flutter analyze
-flutter test
-flutter run
+flutter run -d windows
 ```
 
 The committed `pubspec.lock` should be used for reproducible application builds.
 
-## Android build
+## Builds
 
 ```powershell
-cd apps/mobile
-flutter build apk --release
+scripts\build_android.ps1
+scripts\build_windows.ps1
 ```
 
-Production signing is environment-based and no signing keystore is committed.
-Follow [Android keystore setup](docs/ANDROID_KEYSTORE_SETUP.md).
-
-## Windows build
-
-```powershell
-cd apps/mobile
-flutter build windows --release
-```
-
-Use the complete generated release directory rather than a standalone executable;
-the executable depends on runtime DLLs and Flutter assets.
-
-## Web build
-
-```powershell
-cd apps/mobile
-flutter build web --release
-```
+The results are `build\AI-Guardian-Android.apk` and
+`build\AI-Guardian-Windows.zip`. [Build guide](docs/BUILD_GUIDE.md) explains the
+requirements, signing, and the web build. No signing keystore is committed; see
+[Android keystore setup](docs/ANDROID_KEYSTORE_SETUP.md).
 
 ## Docker
 
@@ -146,15 +151,29 @@ The backend is bound to loopback in the provided Compose configuration.
 
 ## PostgreSQL
 
-Set these variables before starting Docker Compose:
+Docker Compose requires `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and
+`API_AUTH_TOKEN` and derives `DATABASE_URL` from them. Do not commit real
+credentials.
 
-- `POSTGRES_DB`
-- `POSTGRES_USER`
-- `POSTGRES_PASSWORD`
-- `DATABASE_URL`
+## Gemini
 
-The Compose file derives the database URL from the PostgreSQL environment values.
-Do not commit real credentials.
+Paste a key from [Google AI Studio](https://aistudio.google.com/apikey) into
+`GEMINI_API_KEY` in `.env` and restart the server. **Settings**, then **Check the
+Gemini API connection** asks several real questions and shows the exact reason when
+something fails. The key never reaches the application.
+
+## Google Safe Browsing
+
+Optional, with a free key for non-commercial use. The steps are in
+[Configuration](docs/CONFIGURATION.md#google-safe-browsing). Without the key the panel says
+"Not set up", and everything else works.
+
+## Gmail and hosting
+
+[Gmail setup](docs/GMAIL_SETUP.md) explains the registration at Google.
+[Hosting](docs/HOSTING.md) compares free services and publishes the server on Google
+Cloud Run with [cloudrun.yaml](cloudrun.yaml). To share the application with friends, read
+[What a friend needs](docs/MULTI_USER_AUDIT.md#what-a-friend-needs).
 
 ## Ollama
 
@@ -175,16 +194,11 @@ signing variables are documented in
 ## Testing
 
 ```powershell
-cd backend
-python -m pytest -q
-
-cd ..\apps\mobile
-flutter analyze
-flutter test
+scripts\run_all_tests.ps1
 ```
 
-Existing test and build evidence is summarized in
-[Test Report](docs/TEST_REPORT.md) and [Testing](docs/TESTING.md).
+What the tests cover and the latest results are in [Testing](docs/TESTING.md) and
+[Test Report](docs/TEST_REPORT.md).
 
 ## Screenshots
 
@@ -196,10 +210,11 @@ reviewing them for personal data, secrets, and environment-specific identifiers.
 ```text
 backend/                  FastAPI application, ML, and tests
 apps/mobile/              Flutter application
-artifacts/                Locally built release artifacts
+build/                    Release files made by the scripts
 docs/                     Project documentation
 scripts/                  Setup and build scripts
 docker-compose.yml        Backend and PostgreSQL services
+cloudrun.yaml             Backend on Google Cloud Run
 Dockerfile                Backend container
 .github/workflows/ci.yml  Automated checks
 ```
@@ -211,18 +226,23 @@ Dockerfile                Backend container
 - [Android Keystore Setup](docs/ANDROID_KEYSTORE_SETUP.md)
 - [API Documentation](docs/API_DOCUMENTATION.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Build Guide](docs/BUILD_GUIDE.md)
 - [Build Status](docs/BUILD_STATUS.md)
 - [Changelog](docs/CHANGELOG.md)
 - [Competition Presentation](docs/COMPETITION_PRESENTATION.md)
+- [Configuration](docs/CONFIGURATION.md)
 - [Contributing](docs/CONTRIBUTING.md)
 - [Database Schema](docs/DATABASE_SCHEMA.md)
 - [Dataset Sources](docs/DATASET_SOURCES.md)
 - [Demo Scenario](docs/DEMO_SCENARIO.md)
 - [Final Acceptance Report](docs/FINAL_ACCEPTANCE_REPORT.md)
+- [Gmail Setup](docs/GMAIL_SETUP.md)
+- [Hosting](docs/HOSTING.md)
 - [Implementation Gap Report](docs/IMPLEMENTATION_GAP_REPORT.md)
 - [Installation](docs/INSTALLATION.md)
 - [ML Documentation](docs/ML_DOCUMENTATION.md)
 - [ML Model Card](docs/ML_MODEL_CARD.md)
+- [Multi-user Audit](docs/MULTI_USER_AUDIT.md)
 - [Privacy](docs/PRIVACY.md)
 - [Privacy Policy](docs/PRIVACY_POLICY.md)
 - [Release Notes](docs/RELEASE_NOTES.md)
@@ -236,8 +256,9 @@ Dockerfile                Backend container
 - Not every real-world phishing attack can be detected
 - ML metrics are limited to a documented test split
 - Production APK signing requires a separately managed keystore
-- Physical camera, Android device, and Docker/PostgreSQL runtime validation may
-  require hardware or infrastructure not available in CI
+- Gmail and Gemini need your own registration at Google
+- Physical camera, Android device, and Docker validation may require hardware or
+  infrastructure not available in CI
 
 ## Roadmap
 
@@ -245,11 +266,9 @@ Dockerfile                Backend container
 - Additional provider integrations
 - Signed and reproducible release artifacts
 - Expanded end-to-end and hardware tests
-- Improved privacy-preserving telemetry
 
 ## License
 
-A repository-level application license has not yet been selected. No license
-is granted merely by making the source available. The PhiUSIIL dataset is
-separate and is used under CC BY 4.0 with attribution in the project
-documentation.
+AI Guardian is available under the [MIT License](LICENSE). The PhiUSIIL dataset is
+separate and is used under CC BY 4.0 with attribution in
+[Dataset Sources](docs/DATASET_SOURCES.md).

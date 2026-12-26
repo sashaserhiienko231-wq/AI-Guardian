@@ -1,54 +1,89 @@
 # Architecture
 
-AI Guardian uses a FastAPI backend and a cross-platform Flutter application.
+## Two engines, one set of rules
 
-- UI: Material 3, Riverpod state, GoRouter navigation.
-- API: versioned `/api/v1` endpoints.
-- Data: SQLAlchemy with SQLite locally and PostgreSQL in Docker.
-- Security: deterministic URL/email/QR rules, local password analysis, input limits, SSRF-free design.
-- Learning: lesson and progress API.
-- ML: optional TF-IDF and logistic-regression training pipeline, complementing deterministic rules.
+The application contains a complete analysis engine and does not need a server.
+The server contains the same engine in Python and adds what a phone cannot do
+well: DNS, a blocklist, Google Safe Browsing, language models, Gmail, and a history
+shared by the devices of one person.
 
-## Frontend-to-backend flow
+`backend/app/data` is the only source of the rules, the texts, the guide, and the
+model weights. `apps/mobile/assets/data` holds identical copies.
+`backend/tests/test_shared_data.py` fails when they differ, and
+`apps/mobile/test/security_engine_test.dart` compares the verdicts of the Dart
+engine with verdicts produced by the Python engine.
 
-Flutter sends JSON requests to versioned `/api/v1` endpoints through Dio.
-The backend validates Pydantic payloads, runs deterministic services, optionally
-runs the trained ML classifier, persists only non-password scan history, and
-returns explainable findings.
+## A check
 
-## API structure
+1. The input is validated. Links to private and local addresses are refused.
+2. When a server is configured, it does the check. If it fails, the device does it
+   and the result says so.
+3. Rules find signs of fraud. Their points give the risk score.
+4. The category is `UNKNOWN` unless the site is a known official domain. That Safe
+   Browsing does not list a site confirms nothing.
+5. The history stores the site name or the sender domain, the signs, and the time.
 
-- Health and scanner endpoints
-- History and dashboard endpoints
-- Assistant provider endpoint
-- Learning and settings endpoints
-- Optional bearer authentication for protected history/dashboard routes
+Neither engine opens the link. Redirects are recognised in the text only.
 
-## ML pipeline
+## Application
 
-External PhiUSIIL CSV data is preprocessed into URL-derived features.
-Data is split 70/15/15 by a seeded stratified split. Logistic Regression is
-trained on URL features and evaluated on validation/test sets. Inference uses
-the same feature extractor and is explicitly probabilistic.
+- `lib/services`: engine, history, API client, QR pictures, passwords, leaks, mail
+  results, lessons, processes. No user interface.
+- `lib/app`: design system, animations, texts, navigation, state (Riverpod).
+- `lib/screens`: one file for each screen.
+- History: `history.json` in the application folder, written atomically.
+- Token: DPAPI on Windows, Android Keystore on Android.
+- Windows runner in C++: list of processes and pictures from the clipboard.
 
-## AI providers
+## Server
 
-The local educational provider requires no network. Ollama and OpenAI use
-environment configuration, request timeouts, provider-specific error handling,
-and a rate limiter. Password values are never sent to providers.
+- `app/api/v1`: endpoints; `app/services`: analysis, assistant, Gemini, Gmail, history
+- `app/services/protection.py`: real tests of every source for the panel of the application
+- `app/services/threat_lists.py`: download, validation, and search of the published lists
+- Every row belongs to the random key of a person, see the [audit](MULTI_USER_AUDIT.md)
+- `app/core/limits.py`: body size and request limits
+- `app/ml`: training and inference
+- SQLAlchemy with SQLite or PostgreSQL; the schema is migrated by Alembic at start
 
-## Storage
+## Model
 
-SQLite is used for local development. PostgreSQL is available through Docker.
-ScanHistory stores identifiers, scan type, score, category, sanitized indicators,
-summary, and UTC timestamp. Passwords and email bodies are not persisted.
+Logistic Regression on features of the address, trained on PhiUSIIL with a seeded
+70/15/15 split. It scores the scheme and the host only: all legitimate training
+addresses are home pages, so with a path the output is meaningless. The estimate is
+shown separately and never changes the verdict.
 
-## Protection layers
+## Assistant
 
-- Pydantic input limits
-- URL scheme and hostname validation
-- Private/reserved IP and DNS address rejection
-- Request-size and API-rate limits
-- Optional production bearer token
-- SQLAlchemy parameterized database access
-- Generic server error responses
+The server calls Gemini, Ollama, or OpenAI with a time limit, a length limit, and a
+rate limit. Gemini receives the last messages of the conversation, so it understands
+follow-up questions; the conversation is stored nowhere. While the main model is
+overloaded, a second, faster one answers. All other errors reach the person with their
+exact reason.
+
+Without a provider, the built-in guide selects a prepared answer by keywords. The
+application always says whether an answer was generated or prepared.
+
+## Passwords
+
+`password_tools.dart` combines the zxcvbn method with its own rules for service names,
+Ukrainian and Russian habits, keyboard rows, dates, and simple replacements of letters.
+`breach_check.dart` sends the first five characters of a SHA-1 hash to Have I Been Pwned
+and compares the answer on the device. Nothing about a password is stored.
+
+## Gmail
+
+```text
+application -- random key of the device --> server -- read-only --> Gmail
+                                              rules -> finding -> Gemini (consent)
+```
+
+The application opens Google's page in the browser; the code returns to the server,
+which keeps the encrypted permission. Each check reads only messages that arrived since
+the last one, stores no text, and keeps sender, subject, domains, and signs of
+suspicious messages. The check starts by the timer of the server, by Pub/Sub, or by the
+application. WorkManager lets the Android application ask in the background.
+
+## Lessons
+
+`assets/data/lessons.json` holds all lessons. A lesson is finished with 60 % of right
+answers. The progress is kept on the device and joined with the one on the server.

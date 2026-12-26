@@ -1,13 +1,34 @@
+import 'dart:async';
+
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../app/design_system.dart';
+import '../app/motion.dart';
 import '../app/providers.dart';
 import '../app/strings.dart';
+import '../services/qr_image.dart';
+import '../services/scan_report.dart';
+import '../services/security_engine.dart';
+import 'scanner_pages.dart';
 import 'shared_widgets.dart';
+
+/// Platforms where the camera plugin works. Windows has no implementation.
+bool get _hasCamera =>
+    !kIsWeb &&
+    const {
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }.contains(defaultTargetPlatform);
+
+bool get _isWindows =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
 class QrScannerPage extends ConsumerStatefulWidget {
   const QrScannerPage({super.key});
@@ -17,476 +38,642 @@ class QrScannerPage extends ConsumerStatefulWidget {
 }
 
 class _QrScannerPageState extends ConsumerState<QrScannerPage> {
-  final _contentController = TextEditingController();
-  final _imagePicker = ImagePicker();
-  final _scannerController = MobileScannerController(
-    facing: CameraFacing.back,
-    torchEnabled: false,
-  );
-  Map<String, dynamic>? _result;
+  static const _maximumImageBytes = 25 * 1024 * 1024;
+
+  final _content = TextEditingController();
+  late bool _useCamera = _hasCamera;
+  ScanReport? _report;
+  String? _checkedContent;
   String? _error;
-  bool _processing = false;
-  bool _detected = false;
-  bool _dragging = false;
-  bool _cameraUnavailable = false;
+  bool _busy = false;
+  bool _decoding = false;
 
   @override
   void dispose() {
-    _scannerController.dispose();
-    _contentController.dispose();
+    _content.dispose();
     super.dispose();
   }
 
-  Future<void> _analyzeContent(String content) async {
-    final trimmed = content.trim();
-    if (trimmed.isEmpty || _processing) return;
-
-    setState(() {
-      _processing = true;
-      _detected = true;
-      _error = null;
-      _result = null;
-      _contentController.text = trimmed;
-      _contentController.selection = TextSelection.collapsed(
-        offset: _contentController.text.length,
+  Future<void> _check(String content) async {
+    if (_busy) return;
+    final strings = ref.read(stringsProvider);
+    final text = content.trim();
+    if (text.isEmpty || text.length > 10000) {
+      setState(
+        () => _error = text.isEmpty ? strings.qrEmpty : strings.qrTooLong,
       );
-    });
-    try {
-      final result = await ref.read(apiProvider).post('/api/v1/scanner/qr', {
-        'content': trimmed,
-      });
-      if (mounted) setState(() => _result = result);
-      try {
-        await _scannerController.stop();
-      } catch (_) {
-        if (mounted) {
-          setState(() {
-            _cameraUnavailable = true;
-            _error = AppStrings(
-              ref.read(localeProvider),
-            ).scannerCameraUnavailable;
-          });
-        }
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _detected = false;
-          _error = friendlyApiError(error, ukrainian: ref.read(localeProvider));
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _processing = false);
+      return;
     }
-  }
-
-  Future<void> _chooseImage() async {
-    try {
-      final image = await _imagePicker.pickImage(source: ImageSource.gallery);
-      if (image != null) await _analyzeImage(image.path);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _error = AppStrings(ref.read(localeProvider)).qrImageReadError,
-        );
-      }
-    }
-  }
-
-  Future<void> _analyzeImage(String path) async {
-    try {
-      final capture = await _scannerController.analyzeImage(path);
-      final content = capture?.barcodes
-          .map((barcode) => barcode.rawValue)
-          .whereType<String>()
-          .firstWhere((value) => value.isNotEmpty, orElse: () => '');
-      if (content == null || content.isEmpty) {
-        if (mounted) {
-          setState(
-            () => _error = AppStrings(ref.read(localeProvider)).qrImageNotFound,
-          );
-        }
-        return;
-      }
-      await _analyzeContent(content);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _error = AppStrings(ref.read(localeProvider)).qrImageReadError,
-        );
-      }
-    }
-  }
-
-  Future<void> _switchCamera() async {
-    try {
-      await _scannerController.switchCamera();
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _cameraUnavailable = true;
-          _error = AppStrings(
-            ref.read(localeProvider),
-          ).scannerCameraUnavailable;
-        });
-      }
-    }
-  }
-
-  Future<void> _toggleFlash() async {
-    try {
-      await _scannerController.toggleTorch();
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _cameraUnavailable = true;
-          _error = AppStrings(
-            ref.read(localeProvider),
-          ).scannerCameraUnavailable;
-        });
-      }
-    }
-  }
-
-  Future<void> _resetScanner() async {
+    _content.text = text;
     setState(() {
-      _result = null;
+      _busy = true;
       _error = null;
-      _detected = false;
-      _cameraUnavailable = false;
-      _contentController.clear();
+      _report = null;
     });
     try {
-      await _scannerController.start();
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _cameraUnavailable = true;
-          _error = AppStrings(
-            ref.read(localeProvider),
-          ).scannerCameraUnavailable;
-        });
+      final report = await ref.read(scanServiceProvider).scanQr(text);
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      setState(() {
+        _report = report;
+        _checkedContent = text;
+      });
+    } on UrlValidationException catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _error =
+            ref
+                .read(securityEngineProvider)
+                .errorText(error.code, ukrainian: strings.uk) ??
+            strings.invalidInput,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _decode(Future<Uint8List?> Function() load) async {
+    if (_busy || _decoding) return;
+    final strings = ref.read(stringsProvider);
+    setState(() {
+      _decoding = true;
+      _error = null;
+      _report = null;
+    });
+    String? content;
+    String? error;
+    try {
+      final data = await load();
+      // Null means that the person closed the file dialog.
+      if (data != null) {
+        content = await QrImage.decode(data);
+        if (content == null) error = strings.qrImageNotFound;
       }
+    } on _ImageProblem catch (problem) {
+      error = problem.message;
+    } on Exception catch (failure) {
+      debugPrint('QR image: $failure');
+      error = strings.qrImageReadError;
+    }
+    if (!mounted) return;
+    setState(() {
+      _decoding = false;
+      _error = error;
+    });
+    if (content != null) await _check(content);
+  }
+
+  Future<Uint8List> _read(XFile file) async {
+    if (await file.length() > _maximumImageBytes) {
+      throw _ImageProblem(ref.read(stringsProvider).qrImageTooLarge);
+    }
+    return file.readAsBytes();
+  }
+
+  Future<void> _pickImage() => _decode(() async {
+    final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+    return file == null ? null : _read(file);
+  });
+
+  Future<void> _pasteImage() => _decode(() async {
+    final data = await QrImage.fromClipboard();
+    if (data == null) {
+      throw _ImageProblem(ref.read(stringsProvider).noClipboardImage);
+    }
+    return data;
+  });
+
+  void _reset() => setState(() {
+    _report = null;
+    _checkedContent = null;
+    _error = null;
+    _content.clear();
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = ref.watch(stringsProvider);
+    final configured = ref.watch(serverProvider).isConfigured;
+    final showResult = _report != null || (_busy && configured);
+    return PageScaffold(
+      title: strings.qrScanner,
+      subtitle: strings.qrSubtitle,
+      child: SplitLayout(
+        main: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_hasCamera) ...[
+              SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: true,
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: Text(strings.cameraTab),
+                  ),
+                  ButtonSegment(
+                    value: false,
+                    icon: const Icon(Icons.image_outlined),
+                    label: Text(strings.imageTab),
+                  ),
+                ],
+                selected: {_useCamera},
+                onSelectionChanged: (value) =>
+                    setState(() => _useCamera = value.single),
+              ),
+              const SizedBox(height: GuardianSpace.md),
+            ],
+            SwitchReveal(
+              child: _useCamera
+                  ? showResult || _error != null
+                        ? _PausedCamera(
+                            key: const ValueKey('paused'),
+                            strings: strings,
+                            content: _content.text,
+                            onScanAgain: _busy ? null : _reset,
+                          )
+                        : _CameraPanel(
+                            key: const ValueKey('camera'),
+                            strings: strings,
+                            onDetected: _check,
+                            onUnreadable: () => setState(
+                              () => _error = strings.qrTextUnreadable,
+                            ),
+                          )
+                  : _ImagePanel(
+                      key: const ValueKey('image'),
+                      strings: strings,
+                      decoding: _decoding,
+                      onPick: _pickImage,
+                      onPaste: _isWindows ? _pasteImage : null,
+                      onDrop: (file) => _decode(() => _read(file)),
+                    ),
+            ),
+            if (!_useCamera) ...[
+              const SizedBox(height: GuardianSpace.md),
+              SurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      key: const Key('qr-content'),
+                      controller: _content,
+                      enabled: !_busy,
+                      minLines: 1,
+                      maxLines: 5,
+                      decoration: InputDecoration(
+                        labelText: strings.decodedContent,
+                        hintText: strings.qrContentHint,
+                        prefixIcon: const Icon(Icons.notes_rounded),
+                      ),
+                    ),
+                    const SizedBox(height: GuardianSpace.md),
+                    PrimaryButton(
+                      label: strings.analyzeQr,
+                      icon: Icons.search_rounded,
+                      busy: _busy,
+                      onPressed: () => _check(_content.text),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            PrivacyNote(
+              _isWindows
+                  ? '${strings.qrNeverOpens} ${strings.noCameraOnWindows}'
+                  : strings.qrNeverOpens,
+            ),
+          ],
+        ),
+        side: SwitchReveal(
+          child: _error != null
+              ? NoticePanel(
+                  key: ValueKey(_error),
+                  icon: Icons.error_outline_rounded,
+                  color: context.palette.warning,
+                  message: _error!,
+                )
+              : _busy && configured
+              ? ScanProgressCard(
+                  key: const ValueKey('progress'),
+                  strings: strings,
+                )
+              : _report != null
+              ? ScanResultCard(
+                  key: ObjectKey(_report),
+                  report: _report!,
+                  link: ref
+                      .read(securityEngineProvider)
+                      .qrLink(_checkedContent ?? ''),
+                )
+              : _useCamera
+              ? const SizedBox(width: double.infinity)
+              : SurfaceCard(
+                  key: const ValueKey('empty'),
+                  child: EmptyState(
+                    icon: Icons.qr_code_2_rounded,
+                    title: strings.scanResult,
+                    message: strings.qrSubtitle,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ImageProblem implements Exception {
+  const _ImageProblem(this.message);
+
+  final String message;
+}
+
+class _ImagePanel extends StatefulWidget {
+  const _ImagePanel({
+    super.key,
+    required this.strings,
+    required this.decoding,
+    required this.onPick,
+    required this.onPaste,
+    required this.onDrop,
+  });
+
+  final AppStrings strings;
+  final bool decoding;
+  final VoidCallback onPick;
+  final VoidCallback? onPaste;
+  final ValueChanged<XFile> onDrop;
+
+  @override
+  State<_ImagePanel> createState() => _ImagePanelState();
+}
+
+class _ImagePanelState extends State<_ImagePanel> {
+  bool _dragging = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = widget.strings;
+    final palette = context.palette;
+    final panel = SurfaceCard(
+      accent: _dragging ? palette.cyan : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AnimatedScale(
+            scale: _dragging ? 1.12 : 1,
+            duration: Motion.of(context, Motion.fast),
+            child: Center(
+              child: IconTile(
+                Icons.qr_code_2_rounded,
+                color: palette.cyan,
+                size: 64,
+              ),
+            ),
+          ),
+          const SizedBox(height: GuardianSpace.md),
+          Text(
+            widget.decoding
+                ? strings.decodingImage
+                : _hasCamera
+                ? strings.qrFromGallery
+                : strings.dropQrImage,
+            textAlign: TextAlign.center,
+            style: context.text.titleSmall,
+          ),
+          if (widget.onPaste != null)
+            Padding(
+              padding: const EdgeInsets.only(top: GuardianSpace.xs),
+              child: Text(
+                strings.pasteQrImageHint,
+                textAlign: TextAlign.center,
+                style: context.text.bodySmall?.copyWith(color: palette.muted),
+              ),
+            ),
+          const SizedBox(height: GuardianSpace.md),
+          if (widget.decoding)
+            const SizedBox(height: 48, child: Center(child: BusyIndicator()))
+          else
+            Wrap(
+              spacing: GuardianSpace.sm,
+              runSpacing: GuardianSpace.sm,
+              alignment: WrapAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: widget.onPick,
+                  icon: const Icon(Icons.image_outlined, size: 19),
+                  label: Text(strings.chooseQrImage),
+                ),
+                if (widget.onPaste != null)
+                  OutlinedButton.icon(
+                    onPressed: widget.onPaste,
+                    icon: const Icon(Icons.content_paste_rounded, size: 19),
+                    label: Text(strings.pasteQrImage),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+    if (_hasCamera && defaultTargetPlatform != TargetPlatform.macOS) {
+      return panel;
+    }
+    return DropTarget(
+      onDragEntered: (_) => setState(() => _dragging = true),
+      onDragExited: (_) => setState(() => _dragging = false),
+      onDragDone: (details) {
+        setState(() => _dragging = false);
+        if (details.files.isNotEmpty) widget.onDrop(details.files.first);
+      },
+      child: panel,
+    );
+  }
+}
+
+class _PausedCamera extends StatelessWidget {
+  const _PausedCamera({
+    super.key,
+    required this.strings,
+    required this.content,
+    required this.onScanAgain,
+  });
+
+  final AppStrings strings;
+  final String content;
+  final VoidCallback? onScanAgain;
+
+  @override
+  Widget build(BuildContext context) => SurfaceCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (content.isNotEmpty) ...[
+          Text(
+            strings.decodedContent,
+            style: context.text.labelLarge?.copyWith(
+              color: context.palette.muted,
+            ),
+          ),
+          const SizedBox(height: GuardianSpace.xs),
+          SelectableText(content, minLines: 1, maxLines: 4),
+          const SizedBox(height: GuardianSpace.md),
+        ],
+        OutlinedButton.icon(
+          onPressed: onScanAgain,
+          icon: const Icon(Icons.qr_code_scanner_rounded, size: 19),
+          label: Text(strings.scanAnother),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Live camera. Exists only while a code is being looked for, so the camera is
+/// released as soon as something is found or the screen is left.
+class _CameraPanel extends StatefulWidget {
+  const _CameraPanel({
+    super.key,
+    required this.strings,
+    required this.onDetected,
+    required this.onUnreadable,
+  });
+
+  final AppStrings strings;
+  final ValueChanged<String> onDetected;
+  final VoidCallback onUnreadable;
+
+  @override
+  State<_CameraPanel> createState() => _CameraPanelState();
+}
+
+class _CameraPanelState extends State<_CameraPanel>
+    with SingleTickerProviderStateMixin {
+  static const _system = MethodChannel('ai_guardian/system');
+
+  final _camera = MobileScannerController(
+    formats: const [BarcodeFormat.qrCode],
+  );
+  late final _line = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1800),
+  );
+  bool _found = false;
+  int _withoutText = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Motion.reduced(context)) {
+      _line
+        ..stop()
+        ..value = 0.5;
+    } else if (!_line.isAnimating) {
+      _line.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _line.dispose();
+    unawaited(_camera.dispose());
+    super.dispose();
+  }
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_found) return;
+    for (final code in capture.barcodes) {
+      final value = code.rawValue?.trim();
+      if (value == null || value.isEmpty) continue;
+      _found = true;
+      widget.onDetected(value);
+      return;
+    }
+    // Android gives no text for a code that is not in UTF-8. A blurred frame
+    // can look the same, so only a repeated reading is reported.
+    if (capture.barcodes.isNotEmpty && ++_withoutText == 4) {
+      _found = true;
+      widget.onUnreadable();
+    }
+  }
+
+  Future<void> _openSettings() async {
+    try {
+      await _system.invokeMethod<void>('openAppSettings');
+    } on Exception catch (error) {
+      debugPrint('App settings: $error');
+      if (mounted) showNotice(context, widget.strings.cameraDeniedText);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final strings = AppStrings(ref.watch(localeProvider));
-
-    return PageScaffold(
-      title: strings.qrScanner,
-      subtitle: strings.qrSubtitle,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1180),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final stacked = constraints.maxWidth < 820;
-              final preview = _buildPreview(context, strings);
-              final controls = _buildControls(context, strings);
-              if (stacked) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    preview,
-                    const SizedBox(height: GuardianSpace.lg),
-                    controls,
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    final strings = widget.strings;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(GuardianRadius.medium),
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: ColoredBox(
+          color: Colors.black,
+          child: MobileScanner(
+            controller: _camera,
+            onDetect: _onDetect,
+            placeholderBuilder: (context) => Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(flex: 6, child: preview),
-                  const SizedBox(width: GuardianSpace.lg),
-                  Expanded(flex: 4, child: controls),
+                  const BusyIndicator(size: 28),
+                  const SizedBox(height: 12),
+                  Text(
+                    strings.startingCamera,
+                    style: const TextStyle(color: Colors.white),
+                  ),
                 ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPreview(BuildContext context, AppStrings strings) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      DropTarget(
-        onDragEntered: (_) => setState(() => _dragging = true),
-        onDragExited: (_) => setState(() => _dragging = false),
-        onDragDone: (details) {
-          setState(() => _dragging = false);
-          final file = details.files.firstOrNull;
-          if (file != null) _analyzeImage(file.path);
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          height: 330,
-          decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? const Color(0xFF0A101C)
-                : const Color(0xFFE9EEF6),
-            borderRadius: BorderRadius.circular(GuardianRadius.large),
-            border: Border.all(
-              color: _dragging
-                  ? GuardianColors.cyan
-                  : Theme.of(context).dividerColor,
-              width: _dragging ? 2 : 1,
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              MobileScanner(
-                controller: _scannerController,
-                onDetect: (capture) {
-                  if (_detected || _processing || _result != null) return;
-                  for (final barcode in capture.barcodes) {
-                    final value = barcode.rawValue;
-                    if (value != null && value.isNotEmpty) {
-                      _analyzeContent(value);
-                      break;
-                    }
-                  }
-                },
-                errorBuilder: (context, error) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted && !_cameraUnavailable) {
-                      setState(() => _cameraUnavailable = true);
-                    }
-                  });
-                  return _CameraUnavailable(
-                    message: strings.scannerCameraUnavailable,
-                    actionLabel: strings.chooseQrImage,
-                    onChooseImage: _chooseImage,
-                  );
-                },
               ),
-              if (!_cameraUnavailable)
-                IgnorePointer(
-                  child: Center(
-                    child: Container(
-                      width: 220,
-                      height: 180,
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: GuardianColors.cyan.withValues(alpha: 0.9),
-                          width: 2,
-                        ),
-                        borderRadius: BorderRadius.circular(
-                          GuardianRadius.medium,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              if (_dragging)
-                Container(
-                  color: GuardianColors.background.withValues(alpha: 0.78),
-                  alignment: Alignment.center,
-                  child: Text(
-                    strings.dropQrImage,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: GuardianColors.cyan,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              if (_processing)
-                Container(
-                  color: GuardianColors.background.withValues(alpha: 0.62),
-                  child: const Center(child: CircularProgressIndicator()),
-                ),
-              if (_result != null)
-                Container(
-                  color: GuardianColors.background.withValues(alpha: 0.94),
-                  padding: const EdgeInsets.all(GuardianSpace.xl),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 520),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+            ),
+            errorBuilder: (context, error) {
+              final denied =
+                  error.errorCode == MobileScannerErrorCode.permissionDenied;
+              return ColoredBox(
+                color: context.palette.surface,
+                child: Center(
+                  child: SingleChildScrollView(
+                    child: EmptyState(
+                      icon: denied
+                          ? Icons.no_photography_outlined
+                          : Icons.videocam_off_outlined,
+                      title: denied
+                          ? strings.cameraDenied
+                          : strings.cameraFailed,
+                      message: denied
+                          ? strings.cameraDeniedText
+                          : strings.cameraFailedText,
+                      action: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: GuardianSpace.sm,
                         children: [
-                          const Icon(
-                            Icons.qr_code_2_rounded,
-                            color: GuardianColors.cyan,
-                            size: 38,
-                          ),
-                          const SizedBox(height: GuardianSpace.md),
-                          Text(
-                            strings.qrResultPreviewTitle,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: GuardianSpace.sm),
-                          SelectableText(
-                            _contentController.text,
-                            maxLines: 5,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: GuardianSpace.md),
-                          Text(
-                            strings.qrResultPreviewNotice,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
+                          if (denied)
+                            TextButton(
+                              onPressed: _openSettings,
+                              child: Text(strings.openSettings),
+                            ),
+                          TextButton(
+                            onPressed: _camera.start,
+                            child: Text(strings.retry),
                           ),
                         ],
                       ),
                     ),
                   ),
                 ),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(height: GuardianSpace.md),
-      Wrap(
-        spacing: GuardianSpace.sm,
-        runSpacing: GuardianSpace.sm,
-        children: [
-          OutlinedButton.icon(
-            onPressed: _cameraUnavailable ? null : _switchCamera,
-            icon: const Icon(Icons.cameraswitch_outlined),
-            label: Text(strings.switchCamera),
-          ),
-          OutlinedButton.icon(
-            onPressed: _cameraUnavailable ? null : _toggleFlash,
-            icon: const Icon(Icons.flashlight_on_outlined),
-            label: Text(strings.toggleFlash),
-          ),
-          OutlinedButton.icon(
-            onPressed: _chooseImage,
-            icon: const Icon(Icons.add_photo_alternate_outlined),
-            label: Text(strings.chooseQrImage),
-          ),
-        ],
-      ),
-      const SizedBox(height: GuardianSpace.sm),
-      Text(
-        strings.dropQrImage,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
-    ],
-  );
-
-  Widget _buildControls(BuildContext context, AppStrings strings) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SurfaceCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              strings.decodedContent,
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              );
+            },
+            overlayBuilder: (context, constraints) => Stack(
+              fit: StackFit.expand,
+              children: [
+                CustomPaint(
+                  painter: _ViewfinderPainter(
+                    line: _line,
+                    color: GuardianPalette.dark.cyan,
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+                    color: Colors.black54,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            strings.cameraHint,
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ),
+                        ValueListenableBuilder(
+                          valueListenable: _camera,
+                          builder: (context, state, _) => Row(
+                            children: [
+                              if (state.torchState != TorchState.unavailable)
+                                IconButton(
+                                  tooltip: strings.toggleFlash,
+                                  color: Colors.white,
+                                  isSelected: state.torchState == TorchState.on,
+                                  onPressed: _camera.toggleTorch,
+                                  icon: const Icon(
+                                    Icons.flashlight_on_outlined,
+                                  ),
+                                  selectedIcon: const Icon(
+                                    Icons.flashlight_off_outlined,
+                                  ),
+                                ),
+                              if ((state.availableCameras ?? 0) > 1)
+                                IconButton(
+                                  tooltip: strings.switchCamera,
+                                  color: Colors.white,
+                                  onPressed: _camera.switchCamera,
+                                  icon: const Icon(Icons.cameraswitch_outlined),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: GuardianSpace.md),
-            TextField(
-              controller: _contentController,
-              key: const Key('qr-content'),
-              minLines: 3,
-              maxLines: 6,
-              onChanged: (_) {
-                if (_detected || _result != null || _error != null) {
-                  setState(() {
-                    _detected = false;
-                    _result = null;
-                    _error = null;
-                  });
-                }
-              },
-              decoration: InputDecoration(
-                hintText: strings.qrContentHint,
-                alignLabelWithHint: true,
-              ),
-            ),
-            const SizedBox(height: GuardianSpace.md),
-            FilledButton.icon(
-              onPressed: _processing
-                  ? null
-                  : () => _analyzeContent(_contentController.text),
-              icon: const Icon(Icons.manage_search_rounded),
-              label: Text(strings.analyzeQr),
-            ),
-          ],
-        ),
-      ),
-      if (_error != null) ...[
-        const SizedBox(height: GuardianSpace.md),
-        ErrorPanel(
-          message: _error!,
-          retryLabel: strings.retry,
-          onRetry: () => _analyzeContent(_contentController.text),
-        ),
-      ],
-      if (_result != null) ...[
-        const SizedBox(height: GuardianSpace.md),
-        ScanResultCard(
-          result: _result!,
-          strings: strings,
-          link: _contentController.text.trim(),
-        ),
-        const SizedBox(height: GuardianSpace.sm),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _resetScanner,
-            icon: const Icon(Icons.refresh_rounded),
-            label: Text(strings.scanAgain),
           ),
         ),
-      ],
-    ],
-  );
+      ),
+    );
+  }
 }
 
-class _CameraUnavailable extends StatelessWidget {
-  const _CameraUnavailable({
-    required this.message,
-    required this.actionLabel,
-    required this.onChooseImage,
-  });
+class _ViewfinderPainter extends CustomPainter {
+  _ViewfinderPainter({required this.line, required this.color})
+    : super(repaint: line);
 
-  final String message;
-  final String actionLabel;
-  final VoidCallback onChooseImage;
+  final Animation<double> line;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(GuardianSpace.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.no_photography_outlined,
-            color: GuardianColors.cyan,
-            size: 38,
-          ),
-          const SizedBox(height: GuardianSpace.md),
-          Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: GuardianSpace.md),
-          OutlinedButton.icon(
-            onPressed: onChooseImage,
-            icon: const Icon(Icons.image_outlined),
-            label: Text(actionLabel),
-          ),
-        ],
-      ),
-    ),
-  );
+  void paint(Canvas canvas, Size size) {
+    final frame = Rect.fromCenter(
+      center: Offset(size.width / 2, size.height * 0.45),
+      width: size.shortestSide * 0.62,
+      height: size.shortestSide * 0.62,
+    );
+    final corner = frame.width * 0.16;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    for (final (point, dx, dy) in [
+      (frame.topLeft, 1.0, 1.0),
+      (frame.topRight, -1.0, 1.0),
+      (frame.bottomLeft, 1.0, -1.0),
+      (frame.bottomRight, -1.0, -1.0),
+    ]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(point.dx, point.dy + corner * dy)
+          ..lineTo(point.dx, point.dy)
+          ..lineTo(point.dx + corner * dx, point.dy),
+        paint,
+      );
+    }
+    final y = frame.top + frame.height * (0.08 + 0.84 * line.value);
+    canvas.drawLine(
+      Offset(frame.left + 10, y),
+      Offset(frame.right - 10, y),
+      paint
+        ..strokeWidth = 2
+        ..color = color.withValues(alpha: 0.8),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ViewfinderPainter oldDelegate) => false;
 }

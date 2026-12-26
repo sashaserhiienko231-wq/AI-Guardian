@@ -1,8 +1,9 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
+from conftest import ME
 
-client = TestClient(app)
+client = TestClient(app, headers=ME)
 
 
 def test_health():
@@ -150,13 +151,15 @@ def test_development_mode_allows_guest_history(monkeypatch):
 
 def test_root_health_and_ready():
     assert client.get("/health").status_code == 200
-    assert client.get("/ready").status_code == 200
+    ready = client.get("/ready")
+    assert ready.status_code == 200
+    assert ready.json()["status"] == "ready"
 
 
 def test_versioned_ready():
     response = client.get("/api/v1/ready")
     assert response.status_code == 200
-    assert "components" in response.json()
+    assert response.json()["components"]["database"] == "ready"
 
 
 def test_assistant_provider_status():

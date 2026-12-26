@@ -1,0 +1,11 @@
+# Only what the Dockerfile needs leaves this computer.
+*
+!Dockerfile
+!.dockerignore
+!backend/
+!backend/**
+backend/tests/
+__pycache__/
+*.db
+.env*
+backend/data/downloaded/

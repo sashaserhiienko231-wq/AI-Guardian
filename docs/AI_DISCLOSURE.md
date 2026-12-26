@@ -2,14 +2,19 @@
 
 ## Models and providers
 
-- The application includes rule-based security analysis and an educational, local assistant
-  implementation configurable for future provider integration.
-- No cloud AI provider or API key is required for the current build.
-- The optional ML training pipeline uses TF-IDF and logistic regression.
+- The application includes rule-based security analysis and a built-in guide with prepared
+  answers. The guide is not generative AI, and the application says so.
+- Generative answers come from Google Gemini (`gemini-helium` by default), Ollama, or OpenAI
+  through an optional server and are marked.
+- With a separate consent, Gemini explains suspicious messages. The risk itself comes from
+  the rules.
+- No cloud AI provider or API key is required.
+- The URL model is a logistic regression on features of the address.
 
 ## Development disclosure
 
-- Development tools: GitHub Copilot/Cursor Copilot SDK and VS Code.
+- Development tools: GitHub Copilot/Cursor Copilot SDK and VS Code; versions 2.1 and
+  3.0 were made with Claude Code, including the texts of the lessons.
 - AI-assisted contributions include initial project structure, backend endpoints, tests,
   Flutter interface code, and documentation.
 - AI-generated code was reviewed and validated with automated tests and builds.
