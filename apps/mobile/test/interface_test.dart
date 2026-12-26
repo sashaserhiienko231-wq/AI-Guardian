@@ -6,6 +6,7 @@ import 'package:ai_guardian/app/learning_progress.dart';
 import 'package:ai_guardian/app/providers.dart';
 import 'package:ai_guardian/app/server_history.dart';
 import 'package:ai_guardian/screens/lesson_card.dart';
+import 'package:ai_guardian/services/api_client.dart';
 import 'package:ai_guardian/services/history_analytics.dart';
 import 'package:ai_guardian/services/lessons.dart';
 import 'package:ai_guardian/services/scan_report.dart';
@@ -114,7 +115,10 @@ void main() {
               entry('a', score: 85, category: _high),
               entry('b'),
             ],
-            preferences: {'dark_theme': dark},
+            // In English: the font of the tests draws Latin letters as solid
+            // squares. Instead of Cyrillic ones it draws frames so thin that
+            // their measured colour depends on the system.
+            preferences: {'dark_theme': dark, languageKey: false},
           );
           await app.pump(tester, size: size);
           final semantics = tester.ensureSemantics();
