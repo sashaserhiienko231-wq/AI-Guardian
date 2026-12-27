@@ -340,12 +340,16 @@ void main() {
   });
 
   test('an invitation is an address and a token in one line', () {
-    final token = 't' * 43;
-    final invitation = ServerSettings.invitation(
+    final token = '${'t' * 38}-_+/=';
+    for (final text in [
       ' aiguardian://guardian.example.com/#$token\n',
-    )!;
-    expect(invitation.url, 'https://guardian.example.com');
-    expect(invitation.token, token);
+      // A whole message, as it is copied from a messenger.
+      'Ваше запрошення: Aiguardian://guardian.example.com/#$token. Дякую!',
+    ]) {
+      final invitation = ServerSettings.invitation(text);
+      expect(invitation?.url, 'https://guardian.example.com', reason: text);
+      expect(invitation?.token, token);
+    }
     for (final other in [
       '',
       'guardian.example.com',

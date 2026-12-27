@@ -112,10 +112,46 @@ void main() {
         find.textContaining('Причина: Сервер не прийняв токен доступу'),
         findsOneWidget,
       );
+      expect(find.text('Сервер відхилив токен'), findsOneWidget);
+      expect(find.text('Сервер недоступний'), findsNothing);
       expect(
         find.textContaining('Останнє з’єднання: Сьогодні'),
         findsOneWidget,
       );
+    });
+
+    desktopTest('an invitation replaces the old address it is pasted into', (
+      tester,
+    ) async {
+      FakeClipboard(tester).text = 'aiguardian://new.example.com/#${'n' * 43}';
+      final app = await TestApp.create(api: api);
+      await app.pump(tester);
+      await open(tester, 'Налаштування');
+      final address = find.byKey(const Key('server-address'));
+      TextEditingController controller(Finder field) =>
+          tester.widget<TextField>(field).controller!;
+      final token = controller(find.byKey(const Key('server-token')));
+      const old = 'http://127.0.0.1:8000';
+      for (final selection in const [
+        TextSelection(baseOffset: 0, extentOffset: old.length),
+        TextSelection(baseOffset: 7, extentOffset: 10),
+        TextSelection.collapsed(offset: 0),
+        TextSelection.collapsed(offset: 10),
+        TextSelection.collapsed(offset: old.length),
+      ]) {
+        token.clear();
+        await tester.enterText(address, old);
+        controller(address).selection = selection;
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        expect(
+          [controller(address).text, token.text],
+          ['https://new.example.com', 'n' * 43],
+          reason: '$selection',
+        );
+      }
     });
 
     desktopTest('an unavailable server is explained and local data is shown', (

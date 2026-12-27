@@ -32,19 +32,20 @@ class ServerSettings {
   /// longer, and every question wakes it.
   bool get isNear => isPrivateHost(Uri.tryParse(url)?.host ?? '');
 
-  /// Reads the line that the owner of a server sends to a person:
-  /// `aiguardian://address/#token`.
+  /// Finds the line that the owner of a server sends to a person, also in the
+  /// middle of a message: `aiguardian://address/#token`.
   ///
   /// It is no web address on purpose: a browser would keep the token in its
   /// history.
   static ServerSettings? invitation(String input) {
-    final uri = Uri.tryParse(input.trim());
-    if (uri == null || uri.scheme != 'aiguardian' || uri.fragment.length < 32) {
-      return null;
-    }
-    final url = normalize('https://${uri.authority}');
+    final found = RegExp(
+      r'aiguardian://([^/#\s]+)/?#([\w+/=-]{32,})',
+      caseSensitive: false,
+    ).firstMatch(input);
+    if (found == null) return null;
+    final url = normalize('https://${found[1]}');
     if (url == null || url.isEmpty) return null;
-    return ServerSettings(url: url, token: uri.fragment);
+    return ServerSettings(url: url, token: found[2]!);
   }
 
   /// Cleans up a typed address. Returns null when it cannot be used.

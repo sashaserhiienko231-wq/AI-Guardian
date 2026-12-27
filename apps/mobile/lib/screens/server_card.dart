@@ -46,13 +46,16 @@ class _ServerCardState extends ConsumerState<ServerCard> {
   /// Divides a pasted invitation at once, so that the token is not left visible.
   /// Where a typed one ends is only known when the person saves it.
   void _addressChanged() {
-    final added = _address.text.length - _addressLength;
-    _addressLength = _address.text.length;
-    if (added > 1) _divideInvitation();
+    final text = _address.text;
+    final added = text.length - _addressLength;
+    _addressLength = text.length;
+    // Behind the cursor stands the rest of the old address, if it was not selected.
+    final end = _address.selection.end;
+    if (added > 1 && end > 0) _divideInvitation(text.substring(0, end));
   }
 
-  void _divideInvitation() {
-    final invitation = ServerSettings.invitation(_address.text);
+  void _divideInvitation(String text) {
+    final invitation = ServerSettings.invitation(text);
     if (invitation == null) return;
     _token.text = invitation.token;
     _address.text = invitation.url;
@@ -68,7 +71,7 @@ class _ServerCardState extends ConsumerState<ServerCard> {
 
   Future<void> _save() async {
     final strings = widget.strings;
-    _divideInvitation();
+    _divideInvitation(_address.text);
     final url = ServerSettings.normalize(_address.text);
     if (url == null || url.isEmpty) {
       setState(() {
@@ -330,11 +333,23 @@ class _ConnectionStatus extends ConsumerWidget {
     final status = ref.watch(serverStatusProvider);
     final seen = ref.watch(sharedPreferencesProvider).getInt(serverSeenKey);
     final failed = status.hasError;
-    final (label, tone, icon) = status.isLoading
-        ? (strings.serverChecking, Tone.accent, AppIcons.refreshCw)
-        : failed
-        ? (strings.serverUnavailable, Tone.danger, AppIcons.serverOff)
-        : (strings.serverConnected, Tone.success, AppIcons.circleCheck);
+    final (label, tone, icon) = switch (status) {
+      AsyncValue(isLoading: true) => (
+        strings.serverChecking,
+        Tone.accent,
+        AppIcons.refreshCw,
+      ),
+      AsyncValue(
+        error: DioException(response: Response(statusCode: 401 || 403)),
+      ) =>
+        (strings.serverUnauthorized, Tone.warning, AppIcons.lockKeyhole),
+      AsyncValue(hasError: true) => (
+        strings.serverUnavailable,
+        Tone.danger,
+        AppIcons.serverOff,
+      ),
+      _ => (strings.serverConnected, Tone.success, AppIcons.circleCheck),
+    };
     return Semantics(
       liveRegion: true,
       child: Column(
@@ -366,7 +381,9 @@ class _ConnectionStatus extends ConsumerWidget {
               ),
             ],
           ),
-          if (failed && !status.isLoading)
+          if (status.isLoading)
+            const SlowServerHint()
+          else if (failed)
             Padding(
               padding: const EdgeInsets.only(top: GuardianSpace.sm),
               child: Text(

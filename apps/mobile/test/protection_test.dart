@@ -28,8 +28,27 @@ class _SlowApi extends FakeApi {
 
 /// A server on the internet that sleeps between requests.
 class _DistantApi extends FakeApi {
+  _DistantApi({this.isNear = false});
+
   @override
-  bool get isNear => false;
+  final bool isNear;
+  Completer<void>? waking;
+
+  @override
+  Future<Map<String, dynamic>> getMap(String path) async {
+    await waking?.future;
+    return super.getMap(path);
+  }
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path,
+    Map<String, dynamic> body, {
+    Duration? timeout,
+  }) async {
+    await waking?.future;
+    return super.post(path, body, timeout: timeout);
+  }
 }
 
 void main() {
@@ -582,6 +601,39 @@ void main() {
       expect(ServerSettings(url: url).isThisDevice, expected, reason: url);
     }
   });
+
+  for (final near in [false, true]) {
+    desktopTest('a long wait for a ${near ? 'near' : 'distant'} server', (
+      tester,
+    ) async {
+      final server = api = _DistantApi(isNear: near);
+      await start(tester);
+      final hint = find.textContaining('може тривати до хвилини');
+      Future<void> expectHint() async {
+        await pumpFor(tester, const Duration(seconds: 3));
+        expect(hint, findsNothing, reason: 'most answers come sooner');
+        await pumpFor(tester, const Duration(seconds: 2));
+        expect(hint, near ? findsNothing : findsOneWidget);
+        server.waking!.complete();
+        await tester.pumpAndSettle();
+        expect(hint, findsNothing);
+        server.waking = null;
+      }
+
+      await open(tester, 'Налаштування');
+      server.waking = Completer();
+      final again = find.byTooltip('Перевірити з’єднання');
+      await tester.ensureVisible(again);
+      await tester.tap(again);
+      await expectHint();
+
+      await open(tester, 'Сканер посилань');
+      server.waking = Completer();
+      await tester.enterText(find.byKey(const Key('url-input')), 'example.com');
+      await tester.tap(find.text('Перевірити адресу'));
+      await expectHint();
+    });
+  }
 
   desktopTest('an invitation fills in the address and the token', (
     tester,

@@ -397,6 +397,11 @@ class AppStrings {
     'Ця адреса означає сам цей пристрій. Якщо сервер працює на іншому комп’ютері, вкажіть адресу того комп’ютера.',
   );
 
+  String get slowServer => _text(
+    'If nobody has used the server for a while, its first answer can take up to a minute.',
+    'Якщо сервером давно ніхто не користувався, перша відповідь може тривати до хвилини.',
+  );
+
   /// The answer to a press of the button, in a few words.
   String checkResult(ProtectionSource source, SourceStatus status) =>
       source != ProtectionSource.safeBrowsing

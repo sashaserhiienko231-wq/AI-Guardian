@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/design_system.dart';
+import '../app/providers.dart';
 import '../app/strings.dart';
 import '../services/scan_report.dart';
 import '../services/security_engine.dart';
@@ -177,6 +179,31 @@ class ExplainedLine extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Explains a long wait: a server on the internet sleeps while nobody uses it.
+class SlowServerHint extends ConsumerWidget {
+  const SlowServerHint({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(apiProvider).isNear) return const SizedBox.shrink();
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(seconds: 4),
+      curve: const Interval(0.9, 1),
+      builder: (context, shown, child) => shown == 0
+          ? const SizedBox.shrink()
+          : Opacity(opacity: shown, child: child),
+      child: Padding(
+        padding: const EdgeInsets.only(top: GuardianSpace.sm),
+        child: Text(
+          ref.watch(stringsProvider).slowServer,
+          style: context.text.bodySmall,
+        ),
+      ),
+    );
+  }
 }
 
 /// Explains in one line where the entered data goes.
