@@ -96,6 +96,7 @@ class AppIconButton extends StatelessWidget {
     this.tone,
     this.selected,
     this.quiet = false,
+    this.busy = false,
   });
 
   final IconData icon;
@@ -106,16 +107,17 @@ class AppIconButton extends StatelessWidget {
 
   /// For a button that repeats in every row of a list.
   final bool quiet;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tooltip,
     isSelected: selected,
-    onPressed: onPressed,
-    color: onPressed == null
+    onPressed: busy ? null : onPressed,
+    color: onPressed == null || busy
         ? null
         : tone?.of(context) ?? (quiet ? context.palette.faint : null),
-    icon: Icon(icon),
+    icon: busy ? const BusyIndicator() : Icon(icon),
   );
 }
 

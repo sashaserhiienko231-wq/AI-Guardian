@@ -59,13 +59,13 @@ def isolated_state(monkeypatch, tmp_path):
     from app.api.v1.mail import _mail_requests
     from app.api.v1.routes import _assistant_requests, _protection_requests
     from app.main import request_limiter
-    from app.services import gemini, protection, security, threat_lists
+    from app.services import gemini, protection, safe_browsing, threat_lists
 
     monkeypatch.setattr("app.services.security.socket.getaddrinfo", _fake_getaddrinfo)
     _assistant_requests.clear()
     _mail_requests.clear()
     request_limiter.clear()
-    security._SAFE_BROWSING_CACHE.clear()
+    safe_browsing.forget()
     _protection_requests.clear()
     protection.forget()
     monkeypatch.setattr(gemini, "_last_generation", None)

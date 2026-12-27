@@ -63,8 +63,8 @@ instead of presenting a single opaque verdict.
 
 ## Limitations
 
-- Google Safe Browsing works only after its key is set; without it, the result is based
-  on rules, DNS, and the model.
+- Google Safe Browsing works only with a key on the server; without it, the result is based
+  on rules, DNS, the lists of phishing sites, and the model.
 - The supplied phishing blocklist is empty.
 - ML is dataset-specific and never proves that a site is safe.
 - One token protects the whole server; there are no separate user accounts.

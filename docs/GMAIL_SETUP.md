@@ -56,7 +56,7 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 ```
 
 The key encrypts Google's permission in the database. After losing or changing it,
-connect the mailbox again. Restart the server.
+connect the mailbox again. Save the file; a restart is not needed.
 
 ## 4. Application
 

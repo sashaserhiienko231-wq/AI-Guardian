@@ -39,8 +39,10 @@
   are counted apart from all others, so strangers cannot use up the limit of its owner.
 - "Not listed by Google Safe Browsing" never makes an address confirmed. Only the
   official domains of known brands can be, and not their pages that anyone can publish.
-- Keys are read from the environment and sent in headers, not in addresses that
-  could be logged.
+- Keys are read from the environment or the `.env` file and sent in headers, not in addresses
+  that could be logged. The logs name the settings that were found or changed, never their
+  values, and no address of a request to Google.
+- A failed request to Google Safe Browsing is reported as failed and never counts as "clean".
 - Gmail: read-only permission, sign-in with PKCE and a state that works once, the
   permission encrypted in the database, no message text in the database or the logs.
   Disconnecting revokes the permission at Google. On a published

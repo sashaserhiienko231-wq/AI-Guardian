@@ -10,11 +10,11 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1.mail import mail_router, public_mail_router
 from app.api.v1.routes import public_router, readiness, router
-from app.core.config import VERSION, is_production
+from app.core.config import ENV_FILES, VERSION, is_production
 from app.core.database import SessionLocal, init_database
 from app.core.limits import RequestLimitsMiddleware, SlidingWindowLimiter
 from app.ml.inference import load_configured_classifier
-from app.services import gmail, threat_lists
+from app.services import gmail, protection, threat_lists
 from app.services.history import delete_expired
 from app.services.rules import UrlValidationError
 
@@ -34,9 +34,15 @@ class _WithoutQuery(logging.Filter):
 
 
 logging.getLogger("uvicorn.access").addFilter(_WithoutQuery())
+# Its messages contain the whole address of a request, with the link that is being checked.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+_KEYS = ("GEMINI_API_KEY", "GOOGLE_SAFE_BROWSING_API_KEY", "GOOGLE_CLIENT_SECRET", "MAIL_TOKEN_KEY", "OPENAI_API_KEY")
 
 
 def _check_mail() -> None:
+    protection.follow_settings()
+    if not gmail.background_enabled():
+        return
     with SessionLocal() as db:
         gmail.run_due(db)
 
@@ -53,6 +59,10 @@ async def _regularly(action: Callable[[], None], first: float, pause: float) -> 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    logging.getLogger("uvicorn.error").info(
+        "Settings file: %s. Keys found: %s",
+        next((file for file in ENV_FILES if file.is_file()), "none"),
+        ", ".join(name for name in _KEYS if os.getenv(name)) or "none")
     init_database()
     with SessionLocal() as db:
         delete_expired(db)
@@ -65,11 +75,11 @@ async def lifespan(_: FastAPI):
         # The right token is accepted however many wrong ones came before it, so
         # only its length protects it from guessing.
         logger.warning("API_AUTH_TOKEN is short and could be guessed; use at least 32 random characters")
-    work = []
-    if gmail.background_enabled():
-        work.append(asyncio.create_task(_regularly(_check_mail, _MAIL_PAUSE_SECONDS, _MAIL_PAUSE_SECONDS)))
-    if threat_lists.update_hours():
-        work.append(asyncio.create_task(_regularly(threat_lists.refresh, 0, _LISTS_PAUSE_SECONDS)))
+    # Whether there is anything to do is decided each time: the settings can change meanwhile.
+    work = [
+        asyncio.create_task(_regularly(_check_mail, _MAIL_PAUSE_SECONDS, _MAIL_PAUSE_SECONDS)),
+        asyncio.create_task(_regularly(threat_lists.refresh, 0, _LISTS_PAUSE_SECONDS)),
+    ]
     yield
     for task in work:
         task.cancel()
