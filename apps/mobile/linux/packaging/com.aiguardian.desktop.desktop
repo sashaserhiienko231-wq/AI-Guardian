@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=AI Guardian
+GenericName=Protection from online fraud
+GenericName[uk]=Захист від шахрайства в інтернеті
+Comment=Checks links, messages and QR codes for signs of fraud
+Comment[uk]=Перевіряє посилання, повідомлення та QR-коди на ознаки шахрайства
+Exec=ai-guardian
+Icon=com.aiguardian.desktop
+Terminal=false
+Categories=Utility;
+Keywords=phishing;security;link;qr;password;фішинг;безпека;посилання;пароль;
+StartupNotify=true
+StartupWMClass=com.aiguardian.desktop

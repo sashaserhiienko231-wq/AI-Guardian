@@ -345,7 +345,7 @@ Future<void> showHistoryDetails(
                     color: entry.level.tone.of(context),
                   ),
                 ),
-                SelectableText(
+                CopyableText(
                   strings.targetLabel(entry.kind, entry.target),
                   style: entry.kind == ScanKind.url
                       ? context.text.bodyMedium?.mono

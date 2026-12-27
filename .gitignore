@@ -75,5 +75,8 @@ graphify-out/
 # Downloaded threat lists
 backend/data/downloaded/
 
+# The version for browsers, made by scripts/build_web.sh
+backend/web/
+
 # Files of the Google registration
 client_secret*.json

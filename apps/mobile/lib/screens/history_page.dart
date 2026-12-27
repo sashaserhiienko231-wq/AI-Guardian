@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:path_provider/path_provider.dart';
 
 import '../app/design_system.dart';
@@ -200,27 +202,34 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                 .read(apiProvider)
                 .getText('/api/v1/history/export?format=csv')
           : ref.read(deviceHistoryProvider).toCsv();
-      final desktop =
-          !kIsWeb &&
-          (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
-      if (!desktop) {
+      if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
         if (mounted) await copyText(context, csv, strings.exportCopied);
         return;
       }
-      final folder =
-          await getDownloadsDirectory() ??
-          await getApplicationDocumentsDirectory();
       final stamp = DateTime.now()
           .toIso8601String()
           .substring(0, 19)
           .replaceAll(':', '-');
-      final file = File(
-        '${folder.path}${Platform.pathSeparator}ai-guardian-$stamp.csv',
-      );
+      final name = 'ai-guardian-$stamp.csv';
       // The mark tells Excel that the text is UTF-8.
-      await file.writeAsString('\uFEFF$csv', flush: true);
+      final text = '\uFEFF$csv';
+      var place = name;
+      if (kIsWeb) {
+        // The browser saves it like any other download.
+        await XFile.fromData(
+          utf8.encode(text),
+          mimeType: 'text/csv',
+          name: name,
+        ).saveTo(name);
+      } else {
+        final folder =
+            await getDownloadsDirectory() ??
+            await getApplicationDocumentsDirectory();
+        place = '${folder.path}${Platform.pathSeparator}$name';
+        await File(place).writeAsString(text, flush: true);
+      }
       if (mounted) {
-        showNotice(context, strings.exported(file.path), icon: AppIcons.check);
+        showNotice(context, strings.exported(place), icon: AppIcons.check);
       }
     } on DioException catch (error) {
       if (mounted) _showError(error);

@@ -1,46 +1,35 @@
 <!DOCTYPE html>
-<html>
+<html lang="uk">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
-
   <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Checks links, messages and QR codes for signs of fraud.">
-
-  <!-- iOS meta tags & icons -->
+  <!-- For the first moment on a phone. Flutter puts its own in this place. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Перевіряє посилання, повідомлення та QR-коди на ознаки шахрайства. Checks links, messages and QR codes for signs of fraud.">
+  <meta name="theme-color" content="#0A0F1B">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="AI Guardian">
+  <!-- An address like this one can hold a server name; no other site needs it. -->
+  <meta name="referrer" content="no-referrer">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
-
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <title>AI Guardian</title>
+  <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
+  <title>AI Guardian</title>
+  <link rel="stylesheet" href="start.css">
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <!-- Shown until flutter_bootstrap.js removes it with the first picture of the application. -->
+  <main id="start">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <path fill="#fff" d="M50 4C39 13 25 17 11 17V50C11 74 28 89 50 96Z"/>
+      <path fill="#B9D0FF" d="M50 4C61 13 75 17 89 17V50C89 74 72 89 50 96Z"/>
+    </svg>
+    <p id="start-text" role="status">AI Guardian</p>
+    <noscript>
+      <p>Щоб працювати, AI Guardian потребує JavaScript.<br>AI Guardian needs JavaScript to work.</p>
+    </noscript>
+  </main>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

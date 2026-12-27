@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,7 +18,7 @@ import 'strings.dart';
 
 export '../services/api_client.dart' show ApiClient, ApiConnectivity;
 
-const appVersion = '3.0.0';
+const appVersion = '4.0.0';
 
 T _missing<T>(String name) =>
     throw StateError('$name must be initialized at startup.');
@@ -464,6 +464,10 @@ String friendlyApiError(Object error, AppStrings strings) => switch (error) {
         DioExceptionType.sendTimeout,
   ) =>
     strings.timeoutError,
+  // A page may ask only its own server, but the browser does not say so.
+  DioException(:final requestOptions)
+      when kIsWeb && requestOptions.uri.origin != Uri.base.origin =>
+    strings.otherServerInBrowser,
   DioException() => strings.networkError,
   FormatException() => strings.notGuardianServer,
   _ => strings.unexpectedError,

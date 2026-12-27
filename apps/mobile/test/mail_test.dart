@@ -72,6 +72,10 @@ void main() {
       // Still in the browser.
       await tester.pump(const Duration(seconds: 4));
       expect(find.textContaining('Завершіть вхід'), findsOneWidget);
+      // Browsers may block the window of a page and do not tell it.
+      await tester.tap(find.text('Відкрити сторінку Google ще раз'));
+      expect(app.opened, hasLength(2));
+      expect(app.opened.first, app.opened.last);
 
       connectMailbox();
       await tester.pump(const Duration(seconds: 4));

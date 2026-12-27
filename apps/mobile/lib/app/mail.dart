@@ -35,6 +35,7 @@ class MailState {
     this.activity = MailActivity.none,
     this.explaining = const {},
     this.error,
+    this.signInPage,
   });
 
   /// Null while the server has not answered yet.
@@ -46,6 +47,10 @@ class MailState {
   final Set<String> explaining;
   final Object? error;
 
+  /// The page of Google that was opened. A browser may have blocked its window,
+  /// and the application cannot know that.
+  final Uri? signInPage;
+
   bool get busy => activity != MailActivity.none;
 
   MailState copyWith({
@@ -54,12 +59,14 @@ class MailState {
     MailActivity? activity,
     Set<String>? explaining,
     Object? Function()? error,
+    Uri? signInPage,
   }) => MailState(
     status: status ?? this.status,
     findings: findings ?? this.findings,
     activity: activity ?? this.activity,
     explaining: explaining ?? this.explaining,
     error: error == null ? this.error : error(),
+    signInPage: signInPage,
   );
 }
 
@@ -184,6 +191,7 @@ class MailController extends Notifier<MailState> {
       final opened = await ref.read(pageOpenerProvider)(page);
       if (!opened) throw const BrowserFailure();
       if (!ref.mounted || generation != _generation) return;
+      state = state.copyWith(signInPage: page);
       final started = DateTime.now();
       _signIn?.cancel();
       _signIn = Timer.periodic(

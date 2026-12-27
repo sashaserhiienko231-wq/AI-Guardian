@@ -14,15 +14,17 @@ abstract final class QrImage {
   /// Returns the text of the code or null when there is none. Throws when the
   /// data is not a picture.
   static Future<String?> decode(Uint8List data) async {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(data);
-    final descriptor = await ui.ImageDescriptor.encoded(buffer);
-    // Large photos are scaled down: decoding stays fast and the code is still
-    // many pixels wide.
-    final largest = math.max(descriptor.width, descriptor.height);
-    final scale = math.min(1.0, _maximumSide / largest);
-    final codec = await descriptor.instantiateCodec(
-      targetWidth: math.max(1, (descriptor.width * scale).round()),
-      targetHeight: math.max(1, (descriptor.height * scale).round()),
+    final codec = await ui.instantiateImageCodecWithSize(
+      await ui.ImmutableBuffer.fromUint8List(data),
+      // Large photos are scaled down: decoding stays fast and the code is still
+      // many pixels wide.
+      getTargetSize: (width, height) {
+        final scale = math.min(1.0, _maximumSide / math.max(width, height));
+        return ui.TargetImageSize(
+          width: math.max(1, (width * scale).round()),
+          height: math.max(1, (height * scale).round()),
+        );
+      },
     );
     final image = (await codec.getNextFrame()).image;
     final pixels = await image.toByteData();
@@ -33,12 +35,10 @@ abstract final class QrImage {
     );
     image.dispose();
     codec.dispose();
-    descriptor.dispose();
-    buffer.dispose();
     return compute(_read, request);
   }
 
-  /// The picture in the Windows clipboard as a BMP file, or null.
+  /// The picture in the clipboard of a computer as a file, or null.
   static Future<Uint8List?> fromClipboard() =>
       _channel.invokeMethod<Uint8List>('readImage');
 
@@ -52,8 +52,9 @@ abstract final class QrImage {
           math.min(255, rgba[i * 4 + offset] + 255 - alpha);
       pixels[i] = blend(0) << 16 | blend(1) << 8 | blend(2);
     }
-    // This runs in its own isolate, so the package state is always fresh.
+    // Every isolate has its own state of the package; a browser has only one.
     for (final charset in CharacterSetECI.all) {
+      if (charset.encoding is _UnsignedBytes) break;
       charset.encoding = _UnsignedBytes(charset.encoding);
     }
     final source = RGBLuminanceSource(width, height, pixels);
