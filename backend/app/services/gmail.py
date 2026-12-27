@@ -328,6 +328,13 @@ def disconnect(db: Session, account: MailAccount) -> bool:
     return _revoke(db, email, refresh_token)
 
 
+def forget(db: Session, mailbox: str) -> bool | None:
+    """Everything about the mailbox of one person. ``None``: nothing was connected."""
+    _forget_sign_ins(db, MailSignIn.mailbox == mailbox)
+    account = _find_account(db, mailbox)
+    return disconnect(db, account) if account else None
+
+
 # --- Checking -----------------------------------------------------------------------
 
 def _new_messages(token: str, account: MailAccount) -> tuple[list[str], str]:

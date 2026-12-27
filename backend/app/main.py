@@ -7,10 +7,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from app.api.v1.mail import mail_router, public_mail_router
 from app.api.v1.routes import public_router, readiness, router
-from app.core.config import ENV_FILES, VERSION, is_production
+from app.core.config import ENV_FILES, MINIMUM_TOKEN, VERSION, access_tokens, is_production
 from app.core.database import SessionLocal, init_database
 from app.core.limits import RequestLimitsMiddleware, SlidingWindowLimiter
 from app.ml.inference import load_configured_classifier
@@ -21,6 +23,8 @@ from app.services.rules import UrlValidationError
 logger = logging.getLogger(__name__)
 _MAIL_PAUSE_SECONDS = 60
 _LISTS_PAUSE_SECONDS = 600
+_DATABASE_PAUSE_SECONDS = 10
+_DATABASE_PATIENCE_SECONDS = 20
 
 
 class _WithoutQuery(logging.Filter):
@@ -57,26 +61,44 @@ async def _regularly(action: Callable[[], None], first: float, pause: float) -> 
         await asyncio.sleep(pause)
 
 
+def _open_database() -> None:
+    init_database()
+    with SessionLocal() as db:
+        delete_expired(db)
+
+
+async def _until_the_database_opens() -> None:
+    while True:
+        try:
+            return await asyncio.to_thread(_open_database)
+        except OperationalError as error:
+            logger.error("The database cannot be reached, trying again: %s", error.orig)
+        await asyncio.sleep(_DATABASE_PAUSE_SECONDS)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logging.getLogger("uvicorn.error").info(
         "Settings file: %s. Keys found: %s",
         next((file for file in ENV_FILES if file.is_file()), "none"),
         ", ".join(name for name in _KEYS if os.getenv(name)) or "none")
-    init_database()
-    with SessionLocal() as db:
-        delete_expired(db)
+    # Links and messages can be checked without the database, so the start does not wait for ever.
+    database = asyncio.create_task(_until_the_database_opens())
+    await asyncio.wait({database}, timeout=_DATABASE_PATIENCE_SECONDS)
+    if database.done():
+        database.result()  # A migration that fails must stop the start.
     # Reading the model can take longer than a client waits for its first check.
     load_configured_classifier()
-    token = os.getenv("API_AUTH_TOKEN")
-    if is_production() and not token:
+    tokens = access_tokens()
+    if is_production() and not tokens:
         logger.error("API_PRODUCTION is enabled without API_AUTH_TOKEN; requests will be refused")
-    if token and len(token) < 32:
+    if tokens and len(tokens[0]) < MINIMUM_TOKEN:
         # The right token is accepted however many wrong ones came before it, so
         # only its length protects it from guessing.
         logger.warning("API_AUTH_TOKEN is short and could be guessed; use at least 32 random characters")
     # Whether there is anything to do is decided each time: the settings can change meanwhile.
     work = [
+        database,
         asyncio.create_task(_regularly(_check_mail, _MAIL_PAUSE_SECONDS, _MAIL_PAUSE_SECONDS)),
         asyncio.create_task(_regularly(threat_lists.refresh, 0, _LISTS_PAUSE_SECONDS)),
     ]
@@ -126,6 +148,20 @@ async def url_error_handler(request: Request, exc: UrlValidationError):
 @app.exception_handler(gmail.MailError)
 async def mail_error_handler(request: Request, exc: gmail.MailError):
     return JSONResponse(status_code=exc.status_code, content={"detail": f"Mail: {exc.code}", "code": exc.code})
+
+
+@app.exception_handler(DataError)
+async def refused_value_handler(request: Request, exc: DataError):
+    logger.warning("The database refused a value on %s: %s", request.url.path, exc.orig)
+    return JSONResponse(status_code=422, content={"detail": "A value cannot be stored", "code": "invalid_value"})
+
+
+@app.exception_handler(OperationalError)
+@app.exception_handler(PoolTimeout)
+async def database_error_handler(request: Request, exc: OperationalError | PoolTimeout):
+    logger.error("The database did not answer on %s: %s", request.url.path, getattr(exc, "orig", exc))
+    return JSONResponse(status_code=503, headers={"Retry-After": "10"},
+                        content={"detail": "The database is unavailable", "code": "database_unavailable"})
 
 
 @app.exception_handler(Exception)

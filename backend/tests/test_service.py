@@ -29,7 +29,7 @@ PROTECTED = [
     ("POST", "/api/v1/mail/confirm"), ("GET", "/api/v1/protection"), ("POST", "/api/v1/protection/dns/check"),
     ("POST", "/api/v1/mail/check"), ("GET", "/api/v1/mail/findings"), ("DELETE", "/api/v1/mail/findings"),
     ("DELETE", "/api/v1/mail/findings/x"), ("POST", "/api/v1/mail/findings/x/explain"),
-    ("POST", "/api/v1/mail/disconnect"), ("POST", "/api/v1/mail/run"),
+    ("POST", "/api/v1/mail/disconnect"), ("POST", "/api/v1/mail/run"), ("DELETE", "/api/v1/me"),
 ]
 
 

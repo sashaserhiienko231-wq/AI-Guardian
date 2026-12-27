@@ -6,6 +6,6 @@
 !backend/**
 backend/tests/
 __pycache__/
-*.db
+*.db*
 .env*
 backend/data/downloaded/

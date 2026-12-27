@@ -1,11 +1,16 @@
-# The server on Google Cloud Run. Nothing here is secret. Read docs/HOSTING.md
-# first: replace PROJECT_ID, REGION and SERVICE_URL and create the secrets.
+# The server on Google Cloud Run. Nothing here is secret. The script
+# scripts/deploy_cloud_run.ps1 fills in the words in capital letters: PROJECT_ID,
+# REGION, TAG, CLIENT_ID, SERVICE_URL and the VERSION of every secret. The steps
+# and the costs are in docs/CLOUD_DEPLOYMENT.md.
 apiVersion: serving.knative.dev/v1
 kind: Service
 metadata:
   name: ai-guardian
   annotations:
     run.googleapis.com/ingress: all
+    # The application reaches the server without a Google account. The server itself
+    # refuses everything except its health checks without API_AUTH_TOKEN.
+    run.googleapis.com/invoker-iam-disabled: "true"
 spec:
   template:
     metadata:
@@ -21,7 +26,7 @@ spec:
       timeoutSeconds: 120
       serviceAccountName: ai-guardian-server@PROJECT_ID.iam.gserviceaccount.com
       containers:
-        - image: REGION-docker.pkg.dev/PROJECT_ID/ai-guardian/server:3.0.0
+        - image: REGION-docker.pkg.dev/PROJECT_ID/ai-guardian/server:TAG
           ports:
             - containerPort: 8080
           resources:
@@ -38,28 +43,35 @@ spec:
             - name: API_PRODUCTION
               value: "true"
             # Requests arrive through Google's own front end, which uses these
-            # link-local addresses. Never "*": see docs/HOSTING.md.
+            # link-local addresses. Never "*": see docs/SECURITY.md.
             - name: FORWARDED_ALLOW_IPS
               value: 169.254.0.0/16
             - name: CORS_ORIGINS
               value: http://localhost
             - name: AI_PROVIDER
               value: gemini
-            - name: GEMINI_API_KEY
-              valueFrom: {secretKeyRef: {name: gemini-api-key, key: latest}}
-            - name: API_AUTH_TOKEN
-              valueFrom: {secretKeyRef: {name: api-auth-token, key: latest}}
-            - name: DATABASE_URL
-              valueFrom: {secretKeyRef: {name: database-url, key: latest}}
-            # Gmail protection, docs/GMAIL_SETUP.md. Remove these lines without it.
+            # A sleeping server cannot check mail itself: the application asks when it is time.
+            - name: MAIL_BACKGROUND_CHECK
+              value: "0"
             - name: GOOGLE_CLIENT_ID
               value: CLIENT_ID.apps.googleusercontent.com
             - name: GOOGLE_REDIRECT_URI
               value: SERVICE_URL/api/v1/mail/callback
-            # A sleeping server cannot check mail itself: Cloud Scheduler wakes it.
-            - name: MAIL_BACKGROUND_CHECK
-              value: "0"
+            # A fixed version, not "latest": a restart must never bring in a value that
+            # nobody has checked. A new value works after the next deployment.
+            - name: API_AUTH_TOKEN
+              valueFrom: {secretKeyRef: {name: api-auth-token, key: VERSION}}
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: database-url, key: VERSION}}
+            - name: GEMINI_API_KEY
+              valueFrom: {secretKeyRef: {name: gemini-api-key, key: VERSION}}
+            - name: GOOGLE_SAFE_BROWSING_API_KEY
+              valueFrom: {secretKeyRef: {name: google-safe-browsing-api-key, key: VERSION}}
             - name: GOOGLE_CLIENT_SECRET
-              valueFrom: {secretKeyRef: {name: google-client-secret, key: latest}}
+              valueFrom: {secretKeyRef: {name: google-client-secret, key: VERSION}}
             - name: MAIL_TOKEN_KEY
-              valueFrom: {secretKeyRef: {name: mail-token-key, key: latest}}
+              valueFrom: {secretKeyRef: {name: mail-token-key, key: VERSION}}
+  # Written out, because a deployment that failed its checks was sent back to the former revision.
+  traffic:
+    - latestRevision: true
+      percent: 100

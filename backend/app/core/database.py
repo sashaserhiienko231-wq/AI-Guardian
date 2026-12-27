@@ -10,7 +10,7 @@ INITIAL_REVISION = "20261122_001"
 
 
 def database_url() -> str:
-    url = os.getenv("DATABASE_URL") or "sqlite:///./ai_guardian.db"
+    url = (os.getenv("DATABASE_URL") or "").strip() or "sqlite:///./ai_guardian.db"
     scheme, separator, rest = url.partition("://")
     # Hosting services show the address without the name of the installed driver.
     if scheme in {"postgres", "postgresql"}:
@@ -23,8 +23,12 @@ def database_url() -> str:
 
 
 DATABASE_URL = database_url()
-connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True)
+# A database that sleeps wakes up within seconds; one that is away must not hold a request for minutes.
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {"connect_timeout": 10}
+# Errors are written to the log, and the values in them can be private. A connection that was
+# idle for longer may be cut off on the way without a sign, and testing it would take minutes.
+engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True, pool_recycle=300,
+                       hide_parameters=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 
