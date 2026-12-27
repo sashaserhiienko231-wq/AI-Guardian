@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 _MAIL_PAUSE_SECONDS = 60
 _LISTS_PAUSE_SECONDS = 600
 _DATABASE_PAUSE_SECONDS = 10
-_DATABASE_PATIENCE_SECONDS = 20
+_PATIENCE_SECONDS = 20
 
 
 class _WithoutQuery(logging.Filter):
@@ -85,7 +85,11 @@ async def lifespan(_: FastAPI):
         ", ".join(name for name in _KEYS if os.getenv(name)) or "none")
     # Links and messages can be checked without the database, so the start does not wait for ever.
     database = asyncio.create_task(_until_the_database_opens())
-    await asyncio.wait({database}, timeout=_DATABASE_PATIENCE_SECONDS)
+    before = {database}
+    if gmail.server_sleeps():
+        # Between requests there is no time for a download.
+        before.add(asyncio.create_task(asyncio.to_thread(threat_lists.refresh)))
+    await asyncio.wait(before, timeout=_PATIENCE_SECONDS)
     if database.done():
         database.result()  # A migration that fails must stop the start.
     # Reading the model can take longer than a client waits for its first check.

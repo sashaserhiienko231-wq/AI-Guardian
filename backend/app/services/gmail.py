@@ -283,7 +283,7 @@ def _connect(db: Session, mailbox: str, email: str, refresh_token: str) -> None:
         disconnect(db, account)
         account = None
     if account is None:
-        account = MailAccount(mailbox=mailbox, email=email, interval_minutes=15 if background_enabled() else 60)
+        account = MailAccount(mailbox=mailbox, email=email, interval_minutes=60 if server_sleeps() else 15)
         db.add(account)
     account.refresh_token = refresh_token
     account.last_error = ""
@@ -605,10 +605,15 @@ def status(db: Session, mailbox: str) -> dict:
     }
 
 
+def server_sleeps() -> bool:
+    """Whether the hosting service stops the server between requests."""
+    return env_int("MAIL_BACKGROUND_CHECK", 1) != 1
+
+
 def background_enabled() -> bool:
-    return is_configured() and env_int("MAIL_BACKGROUND_CHECK", 1) == 1
+    return is_configured() and not server_sleeps()
 
 
 def intervals() -> list[int]:
     """Every check wakes a server that sleeps, and its database, whose free hours are limited."""
-    return [minutes for minutes in INTERVALS if minutes >= 30 or background_enabled()]
+    return [minutes for minutes in INTERVALS if minutes >= 30 or not server_sleeps()]

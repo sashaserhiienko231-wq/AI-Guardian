@@ -1,5 +1,6 @@
 """The server on the internet: personal tokens, a database that is away, and the files for Google Cloud."""
 import re
+import threading
 from datetime import timedelta
 from pathlib import Path
 
@@ -7,7 +8,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, text
-from sqlalchemy.exc import DataError, OperationalError
+from sqlalchemy.exc import DatabaseError, DataError, OperationalError
 
 from app import main
 from app.api.v1 import routes
@@ -125,7 +126,7 @@ def test_the_server_starts_without_the_database_and_opens_it_later(monkeypatch, 
 
     monkeypatch.setattr(main, "_open_database", open_database)
     monkeypatch.setattr(main, "_DATABASE_PAUSE_SECONDS", 0.05)
-    monkeypatch.setattr(main, "_DATABASE_PATIENCE_SECONDS", 0.01)
+    monkeypatch.setattr(main, "_PATIENCE_SECONDS", 0.01)
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
         for _ in range(100):
@@ -133,6 +134,23 @@ def test_the_server_starts_without_the_database_and_opens_it_later(monkeypatch, 
                 break
             client.get("/health")
     assert len(attempts) == 3 and "connection refused" in caplog.text
+
+
+@pytest.mark.parametrize("sleeps", [True, False])
+def test_a_server_that_sleeps_updates_the_lists_before_its_first_answer(monkeypatch, sleeps):
+    """Between requests it gets no time for a download; one that always runs must not wait for it."""
+    updated, answered = threading.Event(), threading.Event()
+
+    def refresh():
+        answered.wait(0.5 if sleeps else 10)
+        updated.set()
+
+    monkeypatch.setenv("MAIL_BACKGROUND_CHECK", "0" if sleeps else "1")
+    monkeypatch.setattr(main.threat_lists, "refresh", refresh)
+    with TestClient(app) as client:
+        assert updated.is_set() == sleeps
+        assert client.get("/health").status_code == 200
+        answered.set()
 
 
 def test_a_broken_migration_stops_the_start(monkeypatch):
@@ -145,7 +163,7 @@ def test_a_broken_migration_stops_the_start(monkeypatch):
 
 
 def test_errors_of_the_database_do_not_quote_private_values():
-    with SessionLocal() as db, pytest.raises(OperationalError) as failure:
+    with SessionLocal() as db, pytest.raises(DatabaseError) as failure:
         db.execute(text("SELECT :word FROM missing"), {"word": "private.example"})
     assert "private.example" not in str(failure.value)
 
