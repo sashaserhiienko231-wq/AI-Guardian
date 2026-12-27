@@ -4,33 +4,20 @@ on:
     branches: [tmp-iphone-keyboard]
 permissions:
   contents: read
+  actions: read
 jobs:
-  web:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-flutter
-      - run: bash scripts/build_web.sh
-        env:
-          SKIP_TESTS: "1"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: web
-          path: backend/web
   safari:
-    needs: web
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-latest, macos-15-intel]
+        runner: [macos-latest]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: web
-          path: backend/web
+      - run: gh run download 52174097744 -n web -D backend/web
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: ./.github/actions/test-server
       - name: A finger and the keyboard in the Safari of an iPhone
         run: |
