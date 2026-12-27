@@ -314,6 +314,7 @@ Dockerfile                Backend container
 - Gmail and Gemini need your own registration at Google
 - Mac, iPhone, iPad, and ARM versions were tried on computers of GitHub and in simulators, not on
   physical devices
+- Every platform has [limits of its own](docs/RELEASE_NOTES.md#known-limits-of-every-platform)
 
 ## Roadmap
 
