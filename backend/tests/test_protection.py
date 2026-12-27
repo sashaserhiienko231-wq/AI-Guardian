@@ -217,10 +217,13 @@ def test_lists_are_downloaded_and_used(client, lists):
 
 def test_a_list_cannot_block_a_whole_genuine_service(lists):
     lists.answers[POLAND] = "\n".join([*DOMAINS, "github.io", "google.com", "vercel.app", "paypal.com", "com", "hubs.ly",
-                                       "fake-bank.vercel.app"])
+                                       "fake-bank.vercel.app", "notifications.googleapis.com",
+                                       "fake-bank.storage.googleapis.com"])
     threat_lists.refresh()
-    assert not any(map(threat_lists.is_blocklisted, ("someone.github.io", "docs.google.com", "www.paypal.com", "hubs.ly")))
+    assert not any(map(threat_lists.is_blocklisted, ("someone.github.io", "docs.google.com", "www.paypal.com", "hubs.ly",
+                                                     "notifications.googleapis.com")))
     assert threat_lists.is_blocklisted("fake-bank.vercel.app")
+    assert threat_lists.is_blocklisted("fake-bank.storage.googleapis.com"), "strangers keep their files there"
 
 
 @pytest.mark.parametrize(("answer", "error"), [

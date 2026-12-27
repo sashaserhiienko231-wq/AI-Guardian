@@ -61,12 +61,22 @@ def _with_parents(host: str) -> list[str]:
 # Shorteners of large newsletter services and the former address of VKontakte were
 # really in the joined list on 26 December 2026.
 _SHARED_BY_MANY = {"conta.cc", "hubs.ly", "vkontakte.ru"}
+_BRANDS = {domain for brand in RULES["url"]["brands"].values() for domain in brand["domains"]}
+_USER_CONTENT = frozenset(RULES["url"]["user_content_hosts"])
 _NEVER_WHOLE = _SHARED_BY_MANY | {
-    parent
-    for host in [*RULES["url"]["user_content_hosts"], *RULES["url"]["shorteners"],
-                 *(domain for brand in RULES["url"]["brands"].values() for domain in brand["domains"])]
-    for parent in _with_parents(host)
+    parent for host in [*_USER_CONTENT, *RULES["url"]["shorteners"], *_BRANDS] for parent in _with_parents(host)
 }
+
+
+def _runs_itself(host: str) -> bool:
+    """A known service runs this host itself, so nobody else can put a page there.
+
+    The joined list really had notifications.googleapis.com on 27 December 2026:
+    every link in a message of Google Classroom leads through it.
+    """
+    parents = _with_parents(host)
+    return not _BRANDS.isdisjoint(parents) and _USER_CONTENT.isdisjoint(parents)
+
 
 _lock = threading.Lock()
 _cache: dict[Path, tuple[float, frozenset[str], datetime | None]] = {}
@@ -143,7 +153,7 @@ def parse(text: str) -> frozenset[str]:
     valid = {entry for entry in entries if _HOST.fullmatch(entry)}
     if len(valid) < MINIMUM_DOMAINS or len(valid) < MINIMUM_VALID_SHARE * len(set(entries)):
         raise ValueError("not a list of domains")
-    return frozenset(valid - _NEVER_WHOLE)
+    return frozenset(entry for entry in valid - _NEVER_WHOLE if not _runs_itself(entry))
 
 
 def _download(source: Source) -> str:

@@ -57,6 +57,9 @@
 - Ubisoft is a known service: its confirmed mail is not marked, and imitations are.
 - The history, statistics, and lessons on a server were shared by everybody who used it.
 - Connecting another Google account revokes the permission of the previous one.
+- Messages of Google Classroom are no longer called dangerous. A downloaded list of phishing sites
+  names an address that Google itself uses in its notifications. Such entries for the own addresses
+  of known services are left out; pages of strangers on their storages are still reported.
 - An error in one mailbox no longer stops the automatic check of the others.
 - When a request does not reach the server, the sources lose their green labels at once, and not
   only after the next regular test. The same applies to a changed address of the server.
