@@ -22,6 +22,9 @@ expect "$PWD" index.html start.css flutter_bootstrap.js main.dart.js version.jso
   assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js
 
 cd "$root"
+# deploy_cloud_run.ps1 compares it with the current sources.
+git rev-parse HEAD:apps/mobile > apps/mobile/build/web/source.txt 2>/dev/null ||
+  echo unknown > apps/mobile/build/web/source.txt
 rm -rf backend/web
 cp -R apps/mobile/build/web backend/web
 "$python" -c "import shutil; shutil.make_archive('build/AI-Guardian-Web', 'zip', 'backend/web')"

@@ -165,9 +165,8 @@ class _Verdict extends StatelessWidget {
             if (report.target.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 3),
-                child: SelectableText(
+                child: CopyableText(
                   strings.targetLabel(report.kind, report.target),
-                  minLines: 1,
                   maxLines: 2,
                   style: report.kind == ScanKind.url
                       ? context.text.titleSmall?.mono

@@ -13,7 +13,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from starlette.datastructures import Headers
 from starlette.responses import FileResponse, Response
-from starlette.staticfiles import NotModifiedResponse, StaticFiles
+from starlette.staticfiles import StaticFiles
 
 from app.core.config import env_int
 
@@ -59,6 +59,11 @@ class BrowserApp(StaticFiles):
         self._day = 0
         self._sent = 0
 
+    async def get_response(self, path: str, scope) -> Response:
+        if path.split(os.sep)[0] == "api":
+            raise HTTPException(404)  # Not "method not allowed", which files would answer.
+        return await super().get_response(path, scope)
+
     def file_response(self, full_path, stat_result: os.stat_result, scope, status_code: int = 200) -> Response:
         request = Headers(scope=scope)
         kind = mimetypes.guess_type(full_path)[0]
@@ -70,7 +75,8 @@ class BrowserApp(StaticFiles):
         headers["ETag"] = _fingerprint(str(full_path), stat_result.st_mtime)
         response = FileResponse(full_path, status_code, headers, kind, stat_result=stat_result)
         if self.is_not_modified(response.headers, request):
-            return NotModifiedResponse(response.headers)
+            # With all headers: the browser replaces the ones that it has saved.
+            return Response(status_code=304, headers=_HEADERS | {"ETag": headers["ETag"]})
         self._count(stat_result.st_size)
         return response
 

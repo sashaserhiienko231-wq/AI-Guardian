@@ -830,6 +830,8 @@ class AppStrings {
     'Finish signing in on the Google page in the browser, then come back. If Google blocks the access, ask the owner of the server to add your address to the test users.',
     'Завершіть вхід на сторінці Google у браузері й поверніться сюди. Якщо Google блокує доступ, попросіть власника сервера додати вашу адресу до тестових користувачів.',
   );
+  String get mailOpenSignIn =>
+      _text('Open the Google page again', 'Відкрити сторінку Google ще раз');
   String get mailActive => _text('Connected', 'Підключено');
   String get mailExpired => _text('Sign in again', 'Потрібен повторний вхід');
   String get mailNeverChecked => _text('Not checked yet', 'Ще не перевірялася');

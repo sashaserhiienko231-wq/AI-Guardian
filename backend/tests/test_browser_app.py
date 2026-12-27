@@ -31,6 +31,7 @@ def test_the_page_and_the_api_share_one_address(browser):
     for path in ("/api/v1/none", "/none.js", "/../conftest.py", "/%2e%2e/conftest.py"):
         assert browser.get(path).status_code == 404, path
     assert browser.post("/").status_code == 405
+    assert browser.post("/api/v1/none").status_code == 404
 
 
 def test_only_the_page_may_use_the_camera_and_run_scripts(browser):
@@ -54,7 +55,9 @@ def test_files_are_packed_and_not_sent_twice(browser):
     assert plain.headers["etag"] != packed.headers["etag"]
     again = browser.get("/main.dart.js", headers={"If-None-Match": packed.headers["etag"]})
     assert again.status_code == 304 and not again.content
-    assert again.headers["cache-control"] == "no-cache"
+    # A browser replaces the saved headers by these: a stricter policy would stop the page.
+    for name in ("cache-control", "content-security-policy", "permissions-policy", "vary", "etag"):
+        assert again.headers[name] == packed.headers[name], name
 
 
 def test_strangers_cannot_download_without_end(browser, monkeypatch):

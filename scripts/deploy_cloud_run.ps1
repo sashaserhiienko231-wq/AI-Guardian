@@ -14,6 +14,12 @@ try {
         if (-not $versions[$name]) { throw "The secret $name is missing. Run scripts\cloud_setup.ps1 first." }
     }
 
+    # Built apart, because it needs Flutter.
+    $source = Get-Content backend\web\source.txt -ErrorAction SilentlyContinue
+    if (-not $source -or $source -ne (git rev-parse HEAD:apps/mobile)) {
+        throw "backend\web does not hold the browser version of this commit. Run scripts/build_web.sh in Git Bash first."
+    }
+
     Push-Location backend
     try { Invoke-Checked (Get-ServerPython) @("-m", "pytest", "-q") }
     finally { Pop-Location }

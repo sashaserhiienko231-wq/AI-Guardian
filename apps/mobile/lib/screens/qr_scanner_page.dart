@@ -498,9 +498,8 @@ class _PausedCamera extends StatelessWidget {
           Text(strings.decodedContent, style: context.text.labelMedium),
           const SizedBox(height: GuardianSpace.sm),
           InsetPanel(
-            child: SelectableText(
+            child: CopyableText(
               content,
-              minLines: 1,
               maxLines: 4,
               style: context.text.bodyMedium?.mono,
             ),

@@ -108,7 +108,7 @@ class _PasswordGeneratorCardState extends ConsumerState<PasswordGeneratorCard> {
                               semanticsLabel: strings.passwordHidden,
                               style: style,
                             )
-                          : SelectableText(
+                          : CopyableText(
                               _password,
                               key: ValueKey(_password),
                               style: style,

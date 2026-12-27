@@ -8,12 +8,15 @@
 
 TEST_BROWSERS=chrome uses the installed Chrome. TEST_PICTURES=<folder> keeps pictures.
 """
+import base64
+import io
 import os
 import re
 from pathlib import Path
 
 import pytest
 
+segno = pytest.importorskip("segno")
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
 
@@ -21,12 +24,30 @@ SERVER = os.getenv("TEST_SERVER", "").rstrip("/")
 TOKEN = os.getenv("TEST_TOKEN", "")
 PICTURES = os.getenv("TEST_PICTURES")
 BROWSERS = os.getenv("TEST_BROWSERS", "chromium,firefox,webkit").split(",")
-QR_ADDRESS = "https://xn--80ak6aa92e.com/login"
+QR_SITE = "xn--80ak6aa92e.com"
+QR_ADDRESS = f"https://{QR_SITE}/login"
 # The places that a page may ask besides its own server.
 OUTSIDE = {"api.pwnedpasswords.com"}
 
 pytestmark = pytest.mark.skipif(not SERVER, reason="TEST_SERVER is not set")
 expect.set_options(timeout=15_000)
+
+
+def _code(address):
+    return segno.make(address, error="m", micro=False)
+
+
+def _film_of_a_code(width=640, height=480, scale=8):
+    """What the camera of the test sees: a dark code on white paper."""
+    rows = [bytes(row) for row in _code(QR_ADDRESS).matrix]
+    light = bytearray(b"\xeb" * (width * height))
+    left, top = (width - len(rows) * scale) // 2, (height - len(rows) * scale) // 2
+    for y in range(len(rows) * scale):
+        for x in range(len(rows) * scale):
+            if rows[y // scale][x // scale]:
+                light[(top + y) * width + left + x] = 16
+    frame = b"FRAME\n" + bytes(light) + b"\x80" * (width * height // 2)
+    return f"YUV4MPEG2 W{width} H{height} F10:1 Ip A1:1 C420jpeg\n".encode() + frame * 10
 
 
 @pytest.fixture(scope="session", params=BROWSERS)
@@ -73,19 +94,53 @@ class Page:
     def press(self, name, **options):
         self.page.get_by_role("button", name=name, **options).first.click()
 
+    def find(self, text):
+        """Some texts reach a screen reader as the name of an element."""
+        return self.page.get_by_text(text).or_(self.page.locator(f'[aria-label*="{text}"]'))
+
     def shows(self, text):
-        expect(self.page.get_by_text(text).first).to_be_attached()
+        expect(self.find(text).first).to_be_attached()
 
     def write(self, field, text):
-        """Types like a person: Flutter looks at the keys and not at the value."""
-        field.click()
-        self.page.keyboard.press("ControlOrMeta+A")
-        self.page.keyboard.insert_text(text)
+        """Types like a person. Flutter listens to a field a moment after the click
+        and then puts its own text into it, so a lost word is typed again."""
+        for _ in range(4):
+            field.click()
+            self.page.wait_for_timeout(400)
+            self.page.keyboard.press("ControlOrMeta+A")
+            self.page.keyboard.insert_text(text)
+            self.page.wait_for_timeout(200)
+            if field.input_value() == text:
+                return
+        raise AssertionError(f"The field does not keep {text!r}")
+
+    def check(self, address):
+        self.open("/link")
+        self.write(self.page.get_by_role("textbox").first, address)
+        self.page.keyboard.press("Enter")
 
     def connect(self, token=TOKEN):
         self.open("/settings")
-        self.write(self.page.get_by_label("Токен доступу").first, token)
+        self.write(self.page.get_by_role("textbox", name="Токен доступу"), token)
         self.press("Зберегти й перевірити")
+
+    def brightness(self):
+        """0 is a black page and 255 a white one."""
+        picture = base64.b64encode(self.page.screenshot()).decode()
+        blank = self.context.new_page()
+        value = blank.evaluate("""async (picture) => {
+            const image = new Image();
+            image.src = `data:image/png;base64,${picture}`;
+            await image.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 8;
+            const context = canvas.getContext("2d");
+            context.drawImage(image, 0, 0, 8, 8);
+            const { data } = context.getImageData(0, 0, 8, 8);
+            return data.filter((_, i) => i % 4 < 3).reduce((sum, value) => sum + value) / 192;
+        }""", picture)
+        blank.close()
+        return value
 
     def picture(self, name):
         if PICTURES:
@@ -116,11 +171,9 @@ def test_the_page_opens_without_errors_and_asks_nobody_else(person):
     assert me.page.title() == "AI Guardian"
 
 
-def test_a_check_survives_a_new_start_and_a_second_tab(person):
+def test_a_check_survives_a_new_start_and_belongs_to_one_browser(person):
     me = person()
-    me.open("/link")
-    me.write(me.page.get_by_role("textbox").first, "https://paypa1-secure.com/login?token=secret")
-    me.page.keyboard.press("Enter")
+    me.check("https://paypa1-secure.com/login?token=secret")
     me.shows("Підозріло")
     me.picture("link")
     me.page.reload()
@@ -128,8 +181,106 @@ def test_a_check_survives_a_new_start_and_a_second_tab(person):
     me.shows("paypa1-secure.com")
     stored = me.page.evaluate("JSON.stringify(localStorage)")
     assert "paypa1-secure.com" in stored and "token=secret" not in stored
-    # Somebody else at another device sees nothing of it.
+    # Nothing was sent anywhere without a server.
+    assert me.problems == [] and me.outside == set()
+
     other = person()
     other.open("/history")
     other.shows("Історія загроз")
-    assert other.page.get_by_text("paypa1-secure.com").count() == 0
+    assert other.find("paypa1-secure.com").count() == 0
+
+
+def test_both_themes(person):
+    me = person()
+    me.open("/settings")
+    dark = me.brightness()
+    me.page.get_by_role("switch", name="Темна тема").click()
+    me.page.wait_for_timeout(1000)
+    assert dark < 60 and me.brightness() > 180
+    me.picture("light")
+    me.page.reload()
+    me.open("/dashboard")
+    me.page.wait_for_timeout(1000)
+    assert me.brightness() > 180, "the choice is remembered"
+
+
+@pytest.mark.parametrize("width, height", [(390, 844), (820, 1180), (1920, 1080)])
+def test_every_page_fits(person, width, height):
+    me = person(viewport={"width": width, "height": height})
+    for path in ("dashboard", "link", "qr", "email", "password", "assistant", "learn", "history", "settings"):
+        me.open(f"/{path}")
+        assert me.page.evaluate("document.documentElement.scrollWidth") <= width
+        me.picture(f"{width}-{path}")
+    assert me.problems == []
+
+
+def test_a_leaked_password_is_found_by_the_real_service(person):
+    me = person()
+    asked = []
+    me.page.on("request", lambda request: asked.append(request.url) if "pwnedpasswords" in request.url else None)
+    me.open("/password")
+    me.write(me.page.get_by_role("textbox").first, "password123")
+    me.press("Перевірити на витоки")
+    me.shows("Знайдено у витоках")
+    # Five of the forty characters of the hash leave the browser.
+    assert [re.sub(r".*/range/", "", url) for url in asked] == ["CBFDA"]
+    assert me.outside == OUTSIDE and me.problems == []
+
+
+def test_a_picture_with_a_code(person):
+    me = person()
+    picture = io.BytesIO()
+    _code(QR_ADDRESS).save(picture, kind="png", scale=8, border=4)
+    me.open("/qr")
+    with me.page.expect_file_chooser() as chooser:
+        me.press("Вибрати зображення")
+    chooser.value.set_files({"name": "code.png", "mimeType": "image/png", "buffer": picture.getvalue()})
+    me.shows("Високий ризик")
+    me.shows(QR_SITE)
+    me.picture("qr-picture")
+    assert me.problems == [] and me.outside == set()
+
+
+def test_the_camera_reads_a_code(person):
+    me = person()
+    if me.name != "chromium":
+        pytest.skip("Only Chromium can be given a film in place of a camera")
+    me.open("/qr")
+    me.press("Камера")
+    me.shows("Високий ризик")
+    me.shows(QR_SITE)
+    me.picture("qr-camera")
+    assert me.problems == [] and me.outside == set()
+
+
+def test_the_server_takes_part_only_with_the_right_token(person):
+    me = person()
+    me.connect("not-the-token-of-this-server-at-all")
+    me.shows("Сервер не прийняв токен доступу")
+    me.connect()
+    me.shows("Сервер прийняв підключення")
+    me.check("https://paypa1-secure.com/login")
+    me.shows("Перевірено сервером")
+    me.picture("server")
+    me.page.reload()
+    me.open("/history")
+    me.shows("paypa1-secure.com")
+
+    # The next person with the same token sees nothing of it.
+    other = person()
+    other.connect()
+    other.shows("Сервер прийняв підключення")
+    other.open("/history")
+    other.press("Сервер")
+    other.shows("Історія загроз")
+    other.page.wait_for_timeout(1500)
+    assert other.find("paypa1-secure.com").count() == 0
+    assert me.outside == other.outside == set()
+
+
+@pytest.mark.parametrize("missing", ["main.dart.js", "canvaskit.wasm"])
+def test_a_page_that_cannot_load_says_so(person, missing):
+    me = person()
+    me.context.route(f"**/{missing}", lambda route: route.abort())
+    me.page.goto(SERVER)
+    expect(me.page.locator("#start")).to_contain_text("Не вдалося")

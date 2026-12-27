@@ -26,7 +26,9 @@ sleep 8
 import -window root "$picture"
 cat "$log"
 [ "$(windows)" = 1 ] || { echo "The program shows no window." >&2; exit 1; }
-echo "Memory: $(ps -C ai_guardian -o rss= | awk '{ print int($1 / 1024) " MB" }')"
+for process in /proc/[0-9]*; do
+  [ "$(cat "$process/comm" 2>/dev/null)" = ai_guardian ] && grep VmRSS "$process/status"
+done
 
 # A second start only shows the window that is open.
 timeout 20 "$program"

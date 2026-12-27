@@ -25,7 +25,9 @@ start
 picture "$1-wide"
 adb shell wm size reset
 adb shell wm density reset
-if adb logcat -d | grep -E 'FATAL EXCEPTION|E/flutter|E flutter'; then
+# Programs of the emulator itself fail sometimes, and that says nothing.
+if adb logcat -d | grep -E "Process: $id|ANR in $id|E/flutter|E flutter"; then
+  adb logcat -d | grep -A 30 'FATAL EXCEPTION' || true
   echo "The application reported an error." >&2
   exit 1
 fi
