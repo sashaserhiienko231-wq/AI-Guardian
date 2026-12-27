@@ -37,9 +37,9 @@ try {
     foreach ($name in $Secrets) {
         $settings = $settings.Replace("{name: $name, key: VERSION}", "{name: $name, key: '$($versions[$name])'}")
     }
-    $before = if (Test-Gcloud run services describe $Service --region=$Region) {
-        Invoke-Gcloud run services describe $Service --region=$Region "--format=value(status.traffic[0].revisionName)"
-    }
+    $server = Get-Server
+    # Nobody reaches a server whose first version did not start.
+    $before = if ($server) { @($server.status.traffic)[0].revisionName }
     $file = "$PWD\build\cloudrun.yaml"
     [System.IO.File]::WriteAllText($file, $settings)
     try { Invoke-Gcloud run services replace $file --region=$Region | Out-Null }

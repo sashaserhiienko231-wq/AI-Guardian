@@ -58,6 +58,14 @@
 - The history, statistics, and lessons on a server were shared by everybody who used it.
 - Connecting another Google account revokes the permission of the previous one.
 - An error in one mailbox no longer stops the automatic check of the others.
+- When a request does not reach the server, the sources lose their green labels at once, and not
+  only after the next regular test. The same applies to a changed address of the server.
+- The results of a mail check are stored before Gemini explains them. A slow answer of Gemini
+  cannot lose them any more.
+- A new database counts as ready only when its tables exist. When they cannot be created, the
+  log of the server names the reason.
+- `scripts\cloud_people.ps1` finishes a change that was interrupted, and does not work with a
+  version of the server that did not start.
 - "Ready" was shown for DNS and the server without asking them, and Gemini stayed "not
   checked" after a successful check.
 - Google Safe Browsing stayed "Not set up" after the key was written into `.env`: the server

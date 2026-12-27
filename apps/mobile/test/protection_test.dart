@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:ai_guardian/app/design_system.dart';
 import 'package:ai_guardian/app/protection.dart';
 import 'package:ai_guardian/app/providers.dart';
 import 'package:ai_guardian/app/strings.dart';
 import 'package:ai_guardian/services/api_client.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -581,6 +585,74 @@ void main() {
       expectState(ProtectionSource.gmail, label);
     }
   });
+
+  test('a request that gets lost takes back every success at once', () async {
+    var reachable = true;
+    var tests = 0;
+    // The client itself has to notice the loss, so the server is a real one.
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      final path = request.uri.path;
+      if (path.endsWith('/session')) tests++;
+      if (!reachable) {
+        final socket = await request.response.detachSocket(writeHeaders: false);
+        return socket.destroy();
+      }
+      request.response
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode(await api.getMap(path)))
+        ..close();
+    });
+    final blocked = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = blocked);
+
+    final url = 'http://127.0.0.1:${server.port}';
+    final app = await TestApp.create(preferences: {serverUrlKey: url});
+    final container = ProviderContainer(overrides: app.overrides);
+    addTearDown(container.dispose);
+    final shown = <String>[];
+    var last = '';
+    container.listen(protectionProvider, (_, sources) {
+      final now = [
+        for (final source in [ProtectionSource.server, ProtectionSource.dns])
+          sources[source]!.state.name,
+      ].join(', ');
+      if (now != last) shown.add(last = now);
+    }, fireImmediately: true);
+    Future<void> expectShown(List<String> states, {required int after}) async {
+      while (shown.length < states.length) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      // Time for a test too many.
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(shown, states);
+      expect(tests, after);
+      shown.clear();
+    }
+
+    const works = ['checking, checking', 'connected, ready'];
+    await expectShown(works, after: 1);
+
+    reachable = false;
+    Future<void> request() =>
+        container.read(apiProvider).getMap('/api/v1/mail/status');
+    await expectLater(request(), throwsA(isA<DioException>()));
+    await expectShown([works.first, 'unavailable, unavailable'], after: 2);
+    await expectLater(request(), throwsA(isA<DioException>()));
+    await expectShown([], after: 2);
+
+    reachable = true;
+    await request();
+    await expectShown(works, after: 3);
+
+    // Another server has not proved anything yet.
+    await container
+        .read(serverProvider.notifier)
+        .save(ServerSettings(url: '$url/other'));
+    await expectShown(works, after: 4);
+  }, timeout: const Timeout(Duration(seconds: 20)));
 
   test('rules that find nothing are not ready', () {
     expect(

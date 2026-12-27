@@ -110,6 +110,13 @@ function Remove-OtherVersions([string]$Name, [string]$InUse) {
 
 # --- The running server ---------------------------------------------------------
 
+# The server as Google describes it, and nothing before the first deployment.
+function Get-Server {
+    # A question about this one service would fail in the same way without the service and without a connection.
+    $services = Invoke-Gcloud run services list --region=$Region --format=json | Out-String | ConvertFrom-Json
+    $services | Where-Object { $_.metadata.name -eq $Service }
+}
+
 # Throws unless the server works and refuses strangers.
 function Test-Server([string]$Url, [string]$Version) {
     $health = Invoke-RestMethod "$Url/health" -TimeoutSec 120

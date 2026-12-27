@@ -2,6 +2,7 @@ from collections.abc import Generator
 import os
 
 from sqlalchemy import create_engine, inspect
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import BACKEND_ROOT
@@ -29,7 +30,20 @@ connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite")
 # idle for longer may be cut off on the way without a sign, and testing it would take minutes.
 engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True, pool_recycle=300,
                        hide_parameters=True)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+# While the tables are created or changed. The server answers meanwhile when the database was away at its start.
+preparing = False
+
+
+class _Session(Session):
+    """Until the tables are ready, the database counts as away."""
+
+    def get_bind(self, *args, **options):
+        if preparing:
+            raise OperationalError("", {}, Exception("its tables are not ready"))
+        return super().get_bind(*args, **options)
+
+
+SessionLocal = sessionmaker(bind=engine, class_=_Session, autoflush=False, autocommit=False)
 
 
 class Base(DeclarativeBase):
@@ -42,15 +56,18 @@ def init_database() -> None:
     Versions before 2.1 created the tables without Alembic. Such a database is
     first marked with the initial revision so that its data is kept.
     """
+    global preparing
     from alembic import command
     from alembic.config import Config
 
+    preparing = True
     config = Config()
     config.set_main_option("script_location", str(BACKEND_ROOT / "alembic").replace("%", "%%"))
     tables = set(inspect(engine).get_table_names())
     if "scan_history" in tables and "alembic_version" not in tables:
         command.stamp(config, INITIAL_REVISION)
     command.upgrade(config, "head")
+    preparing = False
 
 
 def get_db() -> Generator[Session, None, None]:

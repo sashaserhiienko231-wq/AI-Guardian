@@ -520,6 +520,53 @@ def test_a_failure_of_gemini_does_not_lose_the_finding(client, google, monkeypat
     assert answer.json() == {"detail": "no", "code": "provider_quota", "provider_message": "Quota"}
 
 
+@pytest.mark.parametrize("event", ["the request is cut off", "the finding is deleted", "the mailbox is disconnected"])
+def test_findings_are_stored_before_gemini_is_asked(client, google, monkeypatch, event):
+    """Its answer can take longer than the hosting service allows for a request."""
+    stored = []
+
+    def generate(*_, **__):
+        items = client.get("/api/v1/mail/findings", headers=KEY).json()["items"]
+        state = client.get("/api/v1/mail/status", headers=KEY).json()
+        stored.append((len(items), state["checked"], state["last_check_at"] is not None))
+        if event == "the request is cut off":
+            raise SystemExit
+        client.delete("/api/v1/mail/findings", headers=KEY) if event == "the finding is deleted" else client.post(
+            "/api/v1/mail/disconnect", headers=KEY)
+        return SimpleNamespace(text=json.dumps(REPORT), model="gemini-helium")
+
+    monkeypatch.setenv("GEMINI_API_KEY", "key")
+    monkeypatch.setattr(gemini, "generate", generate)
+    google.inbox = [letter(**PHISHING)]
+    connect(client)
+    client.post("/api/v1/mail/settings", headers=KEY, json={"ai_consent": True})
+    if event == "the request is cut off":
+        with SessionLocal() as db, pytest.raises(SystemExit):
+            gmail.check_mailbox(db, db.scalar(select(MailAccount)))
+        assert client.get("/api/v1/mail/status", headers=KEY).json()["threats"] == 1
+    else:
+        answer = client.post("/api/v1/mail/check", headers=KEY)
+        assert answer.status_code == 200 and answer.json()["connected"] == (event == "the finding is deleted")
+    assert stored == [(1, 1, True)]
+
+
+def test_a_long_check_does_not_start_another_explanation(client, google, assistant, monkeypatch):
+    google.inbox = [letter(f"m{number}", **PHISHING) for number in range(4)]
+    connect(client)
+    client.post("/api/v1/mail/settings", headers=KEY, json={"ai_consent": True})
+    monkeypatch.setattr(gmail, "AI_REPORTS_SECONDS", -1)
+    assert client.post("/api/v1/mail/check", headers=KEY).json()["found"] == 4 and assistant == []
+
+
+def test_three_findings_of_a_check_are_explained(client, google, assistant):
+    google.inbox = [letter(f"m{number}", **PHISHING) for number in range(4)]
+    connect(client)
+    client.post("/api/v1/mail/settings", headers=KEY, json={"ai_consent": True})
+    client.post("/api/v1/mail/check", headers=KEY)
+    items = client.get("/api/v1/mail/findings", headers=KEY).json()["items"]
+    assert len(assistant) == sum(item["ai_report"] is not None for item in items) == 3 and len(items) == 4
+
+
 # --- Announcements ----------------------------------------------------------------------------
 
 @pytest.fixture

@@ -1,5 +1,9 @@
 """The server on the internet: personal tokens, a database that is away, and the files for Google Cloud."""
+import json
+import os
 import re
+import subprocess
+import sys
 import threading
 import time
 from datetime import timedelta
@@ -14,10 +18,12 @@ from sqlalchemy.exc import DatabaseError, DataError, OperationalError
 from app import main
 from app.api.v1 import routes
 from app.core import database
-from app.core.config import access_tokens
+from app.core.config import VERSION, access_tokens
 from app.core.database import SessionLocal
 from app.main import app
 from app.models.models import LearningProgressRow, MailAccount, MailSignIn, ScanHistory, utcnow
+from app.services import gemini, gmail
+from app.services.ai_common import ai_timeout
 from app.services.gmail import mailbox_id
 from test_isolation import OLENA, TARAS, google, mail, sign_in  # noqa: F401  (google is a fixture)
 
@@ -162,6 +168,48 @@ def test_a_broken_migration_stops_the_start(monkeypatch):
         pass
 
 
+def test_nothing_uses_a_new_database_before_its_tables_exist(client, monkeypatch):
+    """It answers at once, but the tables need some seconds."""
+    meanwhile = {}
+
+    def create_tables(*_):
+        meanwhile["/ready"] = client.get("/ready").status_code
+        meanwhile["check"] = client.post("/api/v1/scanner/url", json={"url": "https://paypal-login7.top/"}).status_code
+        answer = client.get("/api/v1/history")
+        meanwhile["/history"] = answer.status_code, answer.json()["code"]
+
+    monkeypatch.setattr("alembic.command.upgrade", create_tables)
+    database.init_database()
+    assert meanwhile == {"/ready": 503, "check": 200, "/history": (503, "database_unavailable")}
+    assert client.get("/ready").status_code == client.get("/api/v1/history").status_code == 200
+
+
+def test_a_database_without_its_tables_is_never_called_ready(client, monkeypatch, caplog):
+    """The migration fails after the server has started without the database."""
+    attempts = []
+
+    def open_database():
+        attempts.append(1)
+        if len(attempts) < 2:
+            raise OperationalError("SELECT 1", {}, Exception("connection refused"))
+        database.init_database()
+
+    def create_tables(*_):
+        raise RuntimeError("no such column")
+
+    monkeypatch.setattr("alembic.command.upgrade", create_tables)
+    monkeypatch.setattr(database, "preparing", False)
+    monkeypatch.setattr(main, "_open_database", open_database)
+    monkeypatch.setattr(main, "_DATABASE_PAUSE_SECONDS", 0.05)
+    monkeypatch.setattr(main, "_PATIENCE_SECONDS", 0.01)
+    with TestClient(app):
+        until = time.monotonic() + 10
+        while "no such column" not in caplog.text and time.monotonic() < until:
+            time.sleep(0.05)
+        assert "no such column" in caplog.text, "the log names the reason while the server works"
+        assert client.get("/ready").status_code == 503 and client.get("/health").status_code == 200
+
+
 def test_errors_of_the_database_do_not_quote_private_values():
     with SessionLocal() as db, pytest.raises(DatabaseError) as failure:
         db.execute(text("SELECT :word FROM missing"), {"word": "private.example"})
@@ -247,6 +295,9 @@ def test_the_cloud_server_is_protected_and_cannot_grow(service):
     settings = {item["name"]: item.get("value") for item in container["env"]}
     assert settings["API_PRODUCTION"] == "true" and settings["MAIL_BACKGROUND_CHECK"] == "0"
     assert "*" not in settings["FORWARDED_ALLOW_IPS"] + settings["CORS_ORIGINS"]
+    # A check of the mailbox may start its last question to Gemini so late, and two models get their time.
+    assert service["spec"]["template"]["spec"]["timeoutSeconds"] >= (
+        gmail.AI_REPORTS_SECONDS + gemini.MAIN_MODEL_PATIENCE + ai_timeout().read)
     limits = service["spec"]["template"]["metadata"]["annotations"]
     assert (limits["autoscaling.knative.dev/minScale"], limits["autoscaling.knative.dev/maxScale"]) == ("0", "1")
     assert limits["run.googleapis.com/cpu-throttling"] == "true"
@@ -259,6 +310,89 @@ def test_nothing_private_is_sent_to_the_cloud():
         rules = (PROJECT / name).read_text(encoding="utf-8").splitlines()
         assert next(rule for rule in rules if not rule.startswith("#")).strip("*") == "", "first everything is left out"
         assert any(rule.endswith(".env*") for rule in rules) and any(rule.endswith("*.db*") for rule in rules)
+
+
+# Stands in for gcloud: one secret with its versions and one server.
+GCLOUD = """
+import base64, json, sys
+from pathlib import Path
+file = Path(__file__).with_name("state.json")
+state = json.loads(file.read_text())
+versions, command = state["versions"], " ".join(sys.argv[1:])
+number = next((word for word in sys.argv if word.isdigit()), "")
+if "services list" in command:
+    token = {"name": "API_AUTH_TOKEN", "valueFrom": {"secretKeyRef": {"key": state["server"]}}}
+    print(json.dumps([{"metadata": {"name": "ai-guardian"},
+                       "spec": {"template": {"spec": {"containers": [{"env": [token]}]}}},
+                       "status": {"latestCreatedRevisionName": state["created"], "latestReadyRevisionName": "one",
+                                  "traffic": state["traffic"]}}]))
+elif "services update" in command:
+    if state["broken"]:
+        sys.exit("The connection was lost")
+    state["server"] = command.split("api-auth-token:")[1].split()[0]
+elif "versions list" in command:
+    print(*(f"versions/{n} ENABLED" for n in sorted(versions, key=int, reverse=True)), sep="\\n")
+elif "versions access" in command:
+    print(base64.urlsafe_b64encode(versions[number].encode()).decode())
+elif "versions add" in command:
+    versions[str(max(map(int, versions)) + 1)] = sys.stdin.read()
+elif "versions destroy" in command:
+    del versions[number]
+else:
+    print("1")
+file.write_text(json.dumps(state))
+"""
+# The script itself, without the network and with the clipboard left alone.
+PEOPLE = f"""param([string]$Invite, [string]$Remove)
+class Refused : System.Exception {{ $Response = @{{ StatusCode = 401 }} }}
+function Invoke-RestMethod([string]$Uri) {{
+    if ($Uri -like "*/session") {{ throw [Refused]::new() }}
+    @{{ status = "ok"; version = "{VERSION}"; components = @{{ database = "ready" }} }}
+}}
+function Set-Clipboard([string]$Value) {{ $Value }}
+& "{PROJECT / 'scripts' / 'cloud_people.ps1'}" @PSBoundParameters
+"""
+
+
+@in_project
+@pytest.mark.skipif(os.name != "nt", reason="The scripts are for Windows PowerShell")
+def test_an_interrupted_change_of_people_can_be_repeated(tmp_path):
+    """The connection breaks after the new list is stored and before the server gets it."""
+    owner = "owner:" + "w" * 43
+    file = tmp_path / "state.json"
+    file.write_text(json.dumps({"versions": {"1": f"{owner},olena:{FOR_OLENA}"}, "server": "1",
+                                "created": "one", "traffic": [{"latestRevision": True}]}))
+    (tmp_path / "gcloud.py").write_text(GCLOUD, encoding="utf-8")
+    (tmp_path / "gcloud.cmd").write_text('@"%TEST_PYTHON%" "%~dp0gcloud.py" %*')
+    (tmp_path / "people.ps1").write_text(PEOPLE, encoding="utf-8-sig")
+    environment = os.environ | {"PATH": f"{tmp_path};{os.environ['PATH']}", "TEST_PYTHON": sys.executable}
+
+    def people(*change, **now):
+        file.write_text(json.dumps(json.loads(file.read_text()) | now))
+        run = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                              str(tmp_path / "people.ps1"), *change], env=environment, capture_output=True, timeout=60)
+        state = json.loads(file.read_text())
+        return run.returncode == 0, state["versions"][state["server"]], run.stdout.decode("ascii", "replace")
+
+    assert people("-Remove", "olena", broken=True)[:2] == (False, f"{owner},olena:{FOR_OLENA}")
+    assert people("-Remove", "olena", broken=False)[:2] == (True, owner)
+
+    assert people("-Invite", "taras", broken=True)[:2] == (False, owner)
+    worked, allowed, answer = people("-Invite", "taras", broken=False)
+    assert worked and allowed == f"{owner},taras:{re.search('/#(.{43})', answer)[1]}", "the invitation is a valid one"
+
+    # A version that did not start or was taken back would not get the new list either.
+    for created, traffic in (("two", [{"latestRevision": True}]), ("one", [{"latestRevision": False}]), ("one", None)):
+        assert people("-Remove", "taras", created=created, traffic=traffic)[:2] == (False, allowed)
+        assert len(json.loads(file.read_text())["versions"]) == 1, "and nothing is changed"
+
+    # All tokens were renewed, and the server does not know it yet: the old ones must not come back.
+    renewed = "owner:" + "n" * 43
+    number, = json.loads(file.read_text())["versions"]
+    worked, allowed, _ = people("-Invite", "olena", traffic=[{"latestRevision": True}],
+                                versions={number: allowed, "9": renewed})
+    assert worked and allowed.startswith(f"{renewed},olena:") and "taras" not in allowed
+    assert list(json.loads(file.read_text())["versions"]) == ["10"], "only the version in use is kept"
 
 
 @in_project

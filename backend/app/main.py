@@ -77,6 +77,11 @@ async def _until_the_database_opens() -> None:
         await asyncio.sleep(_DATABASE_PAUSE_SECONDS)
 
 
+def _report_failure(database: asyncio.Task) -> None:
+    if not database.cancelled() and (error := database.exception()):
+        logger.critical("The tables cannot be prepared, so nothing is stored until the next start", exc_info=error)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logging.getLogger("uvicorn.error").info(
@@ -94,6 +99,8 @@ async def lifespan(_: FastAPI):
     await asyncio.wait(before, timeout=_PATIENCE_SECONDS)
     if database.done():
         database.result()  # A migration that fails must stop the start.
+    else:
+        database.add_done_callback(_report_failure)
     # Reading the model can take longer than a client waits for its first check.
     await model
     tokens = access_tokens()
