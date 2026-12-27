@@ -139,9 +139,9 @@ def _lists() -> list[frozenset[str]]:
     return [_read(_own_path())[0], *(_read(_file(name))[0] for name in active_sources())]
 
 
-def is_blocklisted(host: str) -> bool:
+def is_blocklisted(*hosts: str) -> bool:
     lists = _lists()
-    return any(parent in domains for parent in _with_parents(host) for domains in lists)
+    return any(parent in domains for host in hosts for parent in _with_parents(host) for domains in lists)
 
 
 # --- Downloading ----------------------------------------------------------------

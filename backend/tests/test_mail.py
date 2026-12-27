@@ -430,10 +430,11 @@ def test_forged_results_of_authentication_are_ignored():
 
 def test_threat_lists_are_used_without_contacting_the_site(monkeypatch):
     from app.services import security
-    monkeypatch.setattr(security, "is_blocklisted", lambda host: host == "calm-garden.example")
+    monkeypatch.setattr(security, "is_blocklisted", lambda *hosts: "calm-garden.example" in hosts)
     monkeypatch.setattr(security, "_resolve", lambda *_: pytest.fail("no DNS request for mail"))
     for html in (
         '<a href="https://calm-garden.example/a">Open</a>',
+        '<a href="https://calm-garden.example:8443/a">Open</a>',
         '<a href="https://example.com/r?link=https%3A%2F%2Fcalm-garden.example%2Fa">Open</a>',
         nested_redirect("calm-garden.example"),
     ):

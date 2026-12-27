@@ -226,6 +226,18 @@ def test_a_list_cannot_block_a_whole_genuine_service(lists):
     assert threat_lists.is_blocklisted("fake-bank.storage.googleapis.com"), "strangers keep their files there"
 
 
+@pytest.mark.parametrize(("kind", "field"), [("email", "body"), ("qr", "content")])
+@pytest.mark.parametrize("link", [
+    "https://login.bad-shop-7.example/pay", "https://bad-shop-7.example:8443/pay",
+    "https://site.com/r?link=https%3A%2F%2Fbad-shop-7.example%2Fpay",
+], ids=["subdomain", "port", "redirect"])
+def test_links_inside_a_text_are_looked_up(client, lists, monkeypatch, kind, field, link):
+    threat_lists.refresh()
+    monkeypatch.setattr(security, "_resolve", lambda *_: pytest.fail("a request could tell that the text was read"))
+    found = client.post(f"/api/v1/scanner/{kind}", json={field: f"Рахунок за світло: {link}"}).json()
+    assert "LOCAL_BLOCKLIST" in {item["code"] for item in found["indicators"]} and found["risk_score"] >= 40
+
+
 @pytest.mark.parametrize(("answer", "error"), [
     ("<!DOCTYPE html>\n" + "<p>Sign in to continue</p>\n" * 2000, "unexpected_content"),
     ("", "unexpected_content"), ("\n".join(DOMAINS[:20]), "unexpected_content"),
