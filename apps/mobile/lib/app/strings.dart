@@ -101,6 +101,10 @@ class AppStrings {
     'AI Guardian could not read its data. Reinstall the application.',
     'AI Guardian не зміг прочитати свої дані. Перевстановіть застосунок.',
   );
+  String get startupFailedInBrowser => _text(
+    'AI Guardian could not read its data. Check the internet and reload the page.',
+    'AI Guardian не зміг прочитати свої дані. Перевірте інтернет і оновіть сторінку.',
+  );
 
   // --- Where a check runs -------------------------------------------------------
 

@@ -213,7 +213,7 @@ jobs:
           name: AI-Guardian-iOS
           path: build/AI-Guardian-iOS*
       - uses: ./.github/actions/test-server
-      - name: The application works in a simulator of an iPhone and starts on an iPad
+      - name: The application works in the simulators of an iPhone and an iPad
         run: bash .github/start_ios.sh
       - name: Changes that the tools made to the project
         if: always()
@@ -319,7 +319,7 @@ jobs:
   safari:
     name: Safari
     needs: web
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -332,12 +332,19 @@ jobs:
           mkdir -p pictures
           sudo safaridriver --enable
           python .github/start_safari.py http://127.0.0.1:8000 pictures/safari-mac.png
-      - name: Safari in the simulator of an iPhone
+      - name: A finger and the keyboard in the Safari of an iPhone
         run: |
+          curl -sSfLO https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 --check
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          (cd .github/safari && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate)
           phone=$(xcrun simctl list devices available | grep '^ *iPhone' | grep -oE '[0-9A-F-]{36}' | head -1)
           xcrun simctl boot "$phone"
           xcrun simctl bootstatus "$phone" -b > /dev/null
-          python .github/start_safari.py http://127.0.0.1:8000 pictures/safari-iphone.png "$phone"
+          # The keyboard of the computer would keep the one of the iPhone away.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          TEST_RUNNER_SERVER=http://127.0.0.1:8000 TEST_RUNNER_PICTURES="$PWD/pictures" xcodebuild test -quiet \
+            -project .github/safari/SafariTest.xcodeproj -scheme SafariTest -destination "id=$phone"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

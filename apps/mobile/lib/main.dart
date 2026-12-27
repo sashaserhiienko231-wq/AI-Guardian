@@ -38,8 +38,11 @@ import 'services/title_bar.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // A browser cannot tell whether somebody uses a screen reader. Without this
-  // the page would be one empty picture for it.
-  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
+  // the page would be one empty picture for it. On a phone it breaks the fields
+  // for a finger, and Flutter has a button there that switches it on.
+  if (kIsWeb && !GuardianTheme.touch) {
+    SemanticsBinding.instance.ensureSemantics();
+  }
   LicenseRegistry.addLicense(_fontLicenses);
   try {
     final container = await createContainer();
@@ -298,9 +301,10 @@ class _StartupFailure extends StatelessWidget {
       body: EmptyState(
         icon: AppIcons.circleAlert,
         title: 'AI Guardian',
-        message:
-            '${const AppStrings(true).startupFailed}\n\n'
-            '${const AppStrings(false).startupFailed}',
+        message: [
+          for (final strings in const [AppStrings(true), AppStrings(false)])
+            kIsWeb ? strings.startupFailedInBrowser : strings.startupFailed,
+        ].join('\n\n'),
       ),
     ),
   );

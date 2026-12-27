@@ -101,7 +101,9 @@ python -m pytest apps\mobile\integration_test\browser_test.py
 
 Chrome and Edge are the installed ones. `$env:TEST_BROWSERS = "chrome"` leaves out the others and
 needs no download. On a Mac `python .github/start_safari.py http://127.0.0.1:8000 picture.png` opens
-the page in Safari itself, checks an address, and looks for it in the history.
+the page in Safari itself, checks an address, and looks for it in the history. `.github/safari` does
+it in the Safari of an iPhone: a finger opens the keyboard of the simulator and types an address and a
+message. The job *Safari* in `builds.yml` shows how to start it.
 
 ## On GitHub
 
