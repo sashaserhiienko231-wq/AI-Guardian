@@ -148,6 +148,21 @@ The published server was asked again after this update: `/health` and `/ready` 2
 certificate, 401 without a token. A test person checked an address, found it in the history, and
 deleted it. The log of the last 40 minutes, 1,255 entries, contained no secret, token, or password.
 
+After that the author connected the own program and the own Gmail to the published server: pasted
+the invitation, gave the permission to read at Google, and entered the code of the browser. The
+first check read 25 messages and called two of them dangerous:
+
+- a message of Google Classroom got 70 of 100. This was a false alarm: a downloaded list names
+  `notifications.googleapis.com`, through which Google leads the links of its own notifications.
+  Corrected in version `3.0.0-ac934a3`: exactly this one of 276,736 entries is left out now. An
+  invented message with such a link got 70 before and 0 after it. The real message was not checked
+  again, because the server reads every message only once
+- the other message had failed the check of its sender and showed the address of another site
+
+The mailbox was still connected after the start of the corrected version. The permission of Google
+and the personal key stand nowhere in the log, and the address only in Google's own record of what
+the owner of the project did.
+
 ## Speed and size of the new design
 
 Measured on 26 December with the build of that day, on the same computer and with the same data
@@ -272,8 +287,7 @@ about 246 MB.
 - A used-up limit at Google Safe Browsing with the real service
 - Disconnecting a real mailbox
 - A second real laptop. Two separate copies of the program on one computer were used instead
-- The sign-in of a real Gmail account through the server in the cloud. The mailbox of the author
-  was connected to the server on this computer
+- The next automatic check of a mailbox in the cloud, an hour after the sign-in
 - A valid token sent straight from an Android phone to the cloud, without the program in between
 - A failure of Neon itself. The database of the test was one beside the server
 - Announcements of Gmail through Pub/Sub
