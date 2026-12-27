@@ -1,8 +1,9 @@
-"""Uses the browser version in the Safari of a Mac, or in the Safari of a simulator:
+"""Uses the browser version in the Safari of a Mac:
 
-    python .github/start_safari.py <address of the server> <picture> [<number of the simulator>]
+    python .github/start_safari.py <address of the server> <picture>
 
 Playwright drives only WebKit, the engine of Safari, so this speaks to Apple's own driver.
+The Safari of an iPhone has its own check in the folder "safari".
 """
 import json
 import subprocess
@@ -43,15 +44,12 @@ def driver_answers():
         return None
 
 
-def main(server, picture, simulator=None):
-    wanted = {"browserName": "safari"}
-    if simulator:
-        wanted |= {"platformName": "iOS", "safari:useSimulator": True, "safari:deviceUDID": simulator}
+def main(server, picture):
     driver = subprocess.Popen(["safaridriver", "-p", "4444"])
     session = None
     try:
         until("The driver does not answer", 30, driver_answers)
-        started = call("POST", "/session", capabilities={"alwaysMatch": wanted})
+        started = call("POST", "/session", capabilities={"alwaysMatch": {"browserName": "safari"}})
         session = f"/session/{started['sessionId']}"
         about = started["capabilities"]
         print(about["browserName"], about["browserVersion"], about["platformName"], flush=True)
@@ -86,8 +84,7 @@ def main(server, picture, simulator=None):
             assert [check["target"] for check in history["scans"]] == ["paypa1-secure.com"], history
         finally:
             # The picture of the driver leaves out what the graphics card has drawn.
-            subprocess.run(["xcrun", "simctl", "io", simulator, "screenshot", picture] if simulator
-                           else ["screencapture", "-x", picture], check=True)
+            subprocess.run(["screencapture", "-x", picture], check=True)
         print("Started, checked an address, and kept it in the history.")
     finally:
         if session:

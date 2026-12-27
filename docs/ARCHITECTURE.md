@@ -79,6 +79,16 @@ scanner, and connections to the server, to Have I Been Pwned, and to Google for 
 answers of the API keep the strict policy. Files are sent packed, and an unchanged file is not sent
 again; a limit for a day protects the free traffic of the server.
 
+The page is a drawing. On a computer it also describes itself for screen readers from the start. On
+a phone a screen reader turns this on with a button that only it finds, because there Flutter loses
+the text of a finger in a page that describes itself. While the keyboard of a phone is open, the
+page ends above it: Chrome on Android needs an entry in the viewport for this, and the Safari of an
+iPhone is asked for the height again after a field was left.
+
+A browser may take the graphics from a page at any time. Flutter 3.41 would never draw again, so
+`build_web.sh` corrects one method of it. When a phone gives no new graphics to a page in the
+background, the page starts anew as soon as somebody looks at it.
+
 ## Server
 
 - `app/api/v1`: endpoints; `app/services`: analysis, assistant, Gemini, Gmail, history

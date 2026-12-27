@@ -1835,6 +1835,11 @@ class AppStrings {
     'Easier on the eyes in the evening. It changes at once.',
     'Легша для очей увечері. Змінюється одразу.',
   );
+  String get systemTheme => _text('Follow the system', 'Як у системі');
+  String get systemThemeText => _text(
+    'Dark or light, depending on the settings of this device.',
+    'Темна або світла, залежно від налаштувань пристрою.',
+  );
   String get reduceMotion => _text('Reduce motion', 'Менше анімації');
   String get reduceMotionText => _text(
     'Turns off transitions and moving effects. The system setting also applies.',

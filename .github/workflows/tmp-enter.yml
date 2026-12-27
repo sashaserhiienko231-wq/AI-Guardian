@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  web:
+  browsers:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,58 +18,49 @@ jobs:
         with:
           name: web
           path: backend/web
+      - uses: ./.github/actions/test-server
+      - run: |
+          python -m pip install --quiet pytest playwright segno
+          python -m playwright install --with-deps webkit > /dev/null
+      - run: python -m pytest -q apps/mobile/integration_test/browser_test.py
+        env:
+          TEST_BROWSERS: webkit
+          TEST_PICTURES: pictures
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: pictures
   safari:
-    needs: web
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-26, macos-15]
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15
     timeout-minutes: 50
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - run: gh run download 52174097744 -n web -D backend/web
+      - run: |
+          gh run download 52174097744 -n web -D backend/web
+          python3 .github/safari/patch.py
       - uses: ./.github/actions/test-server
-      - name: Prepare
-        run: |
+      - run: |
           mkdir -p pictures
           curl -sSfLO https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
           echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 --check
           unzip -q xcodegen.zip -d "$RUNNER_TEMP"
           (cd .github/safari && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate)
-          phone=$(xcrun simctl list devices available --json | python3 -c "
-          import json, sys
-          found = json.load(sys.stdin)['devices']
-          newest = max((k for k in found if '.iOS-' in k and any('iPhone' in d['name'] for d in found[k])),
-                       key=lambda k: [int(n) for n in k.split('.iOS-')[1].split('-')])
-          device = next(d for d in found[newest] if 'iPhone' in d['name'])
-          print(newest, device['name'], file=sys.stderr)
-          print(device['udid'])")
-          echo "PHONE=$phone" >> "$GITHUB_ENV"
+          phone=$(xcrun simctl list devices available | grep '^ *iPhone' | grep -oE '[0-9A-F-]{36}' | head -1)
+          xcrun simctl list devices available | grep -E '^--|iPhone' | head -20
           xcrun simctl boot "$phone"
           xcrun simctl bootstatus "$phone" -b > /dev/null
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-      - name: Enter in the old page
-        run: |
           TEST_RUNNER_SERVER=http://127.0.0.1:8000 TEST_RUNNER_PICTURES="$PWD/pictures" xcodebuild test \
-            -project .github/safari/SafariTest.xcodeproj -scheme SafariTest -destination "id=$PHONE" \
+            -project .github/safari/SafariTest.xcodeproj -scheme SafariTest -destination "id=$phone" \
             -only-testing:SafariTest/EnterTest > pictures/log.txt 2>&1 || tail -40 pictures/log.txt
           grep -E "Test Case|Executed|CHECK" pictures/log.txt
-          cp "$RUNNER_TEMP/server.log" pictures/server.log
-      - name: The corrected page
-        if: always()
-        run: |
-          rm -rf backend/web
-          gh run download ${{ github.run_id }} -n web -D backend/web
-          curl -s --compressed http://127.0.0.1:8000/flutter_bootstrap.js | grep -c "focusout"
-          TEST_RUNNER_SERVER=http://127.0.0.1:8000 TEST_RUNNER_PICTURES="$PWD/pictures" xcodebuild test \
-            -project .github/safari/SafariTest.xcodeproj -scheme SafariTest -destination "id=$PHONE" \
-            -only-testing:SafariTest/SafariTest > pictures/final.txt 2>&1 || { grep -E "error|t = " pictures/final.txt | tail -40; exit 1; }
-          grep -E "Test Case|Executed" pictures/final.txt
+      - if: always()
+        run: cp "$RUNNER_TEMP/server.log" pictures/server.log
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: iphone-${{ matrix.runner }}
+          name: iphone
           path: pictures

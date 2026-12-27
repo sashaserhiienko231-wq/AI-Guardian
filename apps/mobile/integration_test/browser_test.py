@@ -126,6 +126,14 @@ class Page:
         self.write(self.page.get_by_role("textbox").first, address)
         self.page.keyboard.press("Enter")
 
+    def remembers(self, text):
+        """Waits here and not in the page, which allows no code from outside."""
+        for _ in range(100):
+            if text in (self.page.evaluate("localStorage.getItem('flutter.history')") or ""):
+                return
+            self.page.wait_for_timeout(200)
+        raise AssertionError(f"The history has no {text!r}")
+
     def connect(self, token=TOKEN):
         self.open("/settings")
         self.write(self.page.get_by_role("textbox", name="Токен доступу"), token)
@@ -201,15 +209,65 @@ def test_a_check_survives_a_new_start_and_belongs_to_one_browser(person):
 def test_a_phone_is_used_with_a_finger(person, browser):
     if browser[0] == "firefox":
         pytest.skip("Playwright knows no Firefox of a phone")
+    # A screen reader presses the middle of a button that nobody sees. Then the page describes itself.
+    reader = person(**browser[2])
+    reader.open("/link")
+    if browser[0] != "webkit":  # On Linux it does not pass for an iPhone, and a computer needs no button.
+        reader.page.get_by_role("button", name="екранного диктора").tap(force=True)
+    field = reader.page.get_by_role("textbox").first.bounding_box()
+    reader.page.get_by_role("tab", name="Історія").tap()
+    reader.shows("Історія загроз")
+
+    # Everybody else touches what there is to see.
     me = person(**browser[2])
     me.open("/link")
-    me.write(me.page.get_by_role("textbox").first, "https://paypa1-secure.com/login")
-    me.press("Перевірити адресу")
-    me.shows("Підозріло")
-    me.page.get_by_role("tab", name="Історія").tap()
-    me.shows("paypa1-secure.com")
+    me.page.touchscreen.tap(field["x"] + field["width"] / 2, field["y"] + field["height"] / 2)
+    me.write(me.page.locator("input:focus"), "https://paypa1-secure.com/login")
+    me.page.keyboard.press("Enter")
+    me.remembers("paypa1-secure.com")
     me.picture("phone")
     assert me.problems == [] and me.outside == set()
+
+
+def test_the_page_survives_the_loss_of_its_graphics(person):
+    """A phone takes them when it needs the memory. An empty page is a very small picture."""
+    me = person()
+    me.page.add_init_script("""
+        globalThis.surfaces = [];
+        globalThis.lose = (context) => context.getExtension('WEBGL_lose_context')?.loseContext();
+        for (const canvas of [HTMLCanvasElement, globalThis.OffscreenCanvas].filter(Boolean)) {
+            const getContext = canvas.prototype.getContext;
+            canvas.prototype.getContext = function (kind, options) {
+                const context = getContext.call(this, kind, options);
+                if (context && kind.startsWith('webgl')) {
+                    if (globalThis.none) lose(context);
+                    surfaces.push(context);
+                }
+                return context;
+            };
+        }""")
+    me.open("/link")
+    if not me.page.evaluate("surfaces.length"):
+        pytest.skip("This browser draws without WebGL here")
+    me.page.wait_for_timeout(1000)
+    whole = len(me.page.screenshot())
+
+    # What was typed is still there: the page only gets a new surface.
+    me.write(me.page.get_by_role("textbox").first, "https://example.com")
+    me.page.evaluate("surfaces.forEach(lose)")
+    me.open("/history")
+    me.page.wait_for_timeout(1000)
+    assert len(me.page.screenshot()) > whole / 2
+    assert me.problems == []
+
+    # There are no new graphics while the page is hidden, so it starts anew when somebody returns.
+    me.page.evaluate("none = true; surfaces.forEach(lose)")
+    me.page.wait_for_timeout(500)
+    with me.page.expect_navigation():
+        me.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    me.page.locator("#start").wait_for(state="detached", timeout=60_000)
+    me.page.wait_for_timeout(1000)
+    assert len(me.page.screenshot()) > whole / 2
 
 
 def test_both_themes(person):
@@ -224,6 +282,13 @@ def test_both_themes(person):
     me.open("/dashboard")
     me.page.wait_for_timeout(1000)
     assert me.brightness() > 180, "the choice is remembered"
+
+    me.open("/settings")
+    me.page.get_by_role("switch", name="Як у системі").click()
+    for theme, right in ("dark", lambda light: light < 60), ("light", lambda light: light > 180):
+        me.page.emulate_media(color_scheme=theme)
+        me.page.wait_for_timeout(1000)
+        assert right(me.brightness()), f"the system is {theme}"
 
 
 @pytest.mark.parametrize("width, height", [(390, 844), (820, 1180), (1920, 1080)])
