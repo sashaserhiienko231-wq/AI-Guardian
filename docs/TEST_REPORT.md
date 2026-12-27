@@ -7,9 +7,9 @@ Python 3.12.
 
 | Check | Result |
 | --- | --- |
-| Server tests with SQLite and the newest libraries a new installation gets | 554 passed |
+| Server tests with SQLite and the newest libraries a new installation gets | 562 passed |
 | Questions to the real Google Safe Browsing | 14 passed. Without a key, as on GitHub, they are skipped |
-| Server tests with PostgreSQL 18, on GitHub | 553 passed. The test of a script for Windows is skipped there |
+| Server tests with PostgreSQL 18, on GitHub | 561 passed. The test of a script for Windows is skipped there |
 | `flutter analyze` | No issues |
 | Application tests | 492 passed. More than 80 of them draw every page and state with the real fonts |
 | Text contrast of both themes on every surface | At least 4.5 : 1 |
@@ -159,9 +159,29 @@ first check read 25 messages and called two of them dangerous:
   again, because the server reads every message only once
 - the other message had failed the check of its sender and showed the address of another site
 
-The mailbox was still connected after the start of the corrected version. The permission of Google
-and the personal key stand nowhere in the log, and the address only in Google's own record of what
-the owner of the project did.
+The mailbox was still connected after three new versions of the server had started. Two minutes
+after the hour had passed, the open application asked for the next check by itself: the server read
+three new messages without an error and found no sign of fraud. The permission of Google and the
+personal key stand nowhere in the log, and the address only in Google's own record of what the
+owner of the project did.
+
+The same evening showed that the links of a pasted message were not compared with the lists of
+phishing sites or with Google: six invented messages with listed pages got no such sign. The link
+scanner did not look behind a redirect: listed pages got only 22 of 100 there. Corrected in the
+versions `3.0.0-a94133d` and `3.0.0-0eb6262` and tried on the published server with real requests,
+of which nothing was stored:
+
+| Checked text | Result |
+| --- | --- |
+| A message with one of 20 listed pages | Named in 20 of 20, at least 94 of 100 |
+| The same with an unusual port, or behind a redirect | Named in 20 of 20 each |
+| The text of a QR code with one of these pages | Named in 20 of 20, at least 70 of 100 |
+| A message with Google's own test page | Google Safe Browsing called it dangerous, 97 of 100 |
+| Two harmless messages, one with the address of Google's notifications | No such sign, 12 of 100 |
+| A message with 500 harmless links | Answered after 1.6 seconds |
+| The scanner: a link such as `google.com/url?q=...` to one of the 20 pages, also in a QR code | Named in 20 of 20 each, at least 92 of 100 |
+| The scanner: the same link to Google's own test page | Google Safe Browsing called it dangerous, 100 of 100 |
+| The scanner: the same link to a harmless page | Only the redirect is named, 22 of 100 |
 
 ## Speed and size of the new design
 
@@ -287,7 +307,6 @@ about 246 MB.
 - A used-up limit at Google Safe Browsing with the real service
 - Disconnecting a real mailbox
 - A second real laptop. Two separate copies of the program on one computer were used instead
-- The next automatic check of a mailbox in the cloud, an hour after the sign-in
 - A valid token sent straight from an Android phone to the cloud, without the program in between
 - A failure of Neon itself. The database of the test was one beside the server
 - Announcements of Gmail through Pub/Sub
