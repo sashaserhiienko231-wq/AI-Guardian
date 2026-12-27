@@ -317,6 +317,34 @@ jobs:
           name: pictures-browsers
           path: pictures
 
+  safari:
+    name: Safari
+    needs: web
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: AI-Guardian-Web
+      - run: unzip -q AI-Guardian-Web.zip -d backend/web
+      - uses: ./.github/actions/test-server
+      - run: |
+          mkdir -p pictures
+          sudo safaridriver --enable
+          python .github/start_safari.py http://127.0.0.1:8000 pictures/safari-mac.png
+      - name: Safari in the simulator of an iPhone
+        run: |
+          phone=$(xcrun simctl list devices available | grep '^ *iPhone' | grep -oE '[0-9A-F-]{36}' | head -1)
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" -b > /dev/null
+          python .github/start_safari.py http://127.0.0.1:8000 pictures/safari-iphone.png "$phone"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-safari
+          path: pictures
+
   files:
     name: Files
     needs: [windows, linux, macos, ios, android, web]

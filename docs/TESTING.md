@@ -99,7 +99,8 @@ python -m pytest apps\mobile\integration_test\browser_test.py
 ```
 
 Chrome and Edge are the installed ones. `$env:TEST_BROWSERS = "chrome"` leaves out the others and
-needs no download.
+needs no download. On a Mac `python .github/start_safari.py http://127.0.0.1:8000 picture.png` opens
+the page in Safari itself, checks an address, and looks for it in the history.
 
 ## On GitHub
 
@@ -114,7 +115,7 @@ tries the finished files on fresh computers:
 | macOS | macOS 15, Intel | macOS with an Apple chip and with an Intel processor | macOS 15, Intel |
 | iPhone, iPad | macOS 15, Intel | no device: unsigned | Simulators of an iPhone and an iPad |
 | Android | Windows Server 2025 | Emulators with Android 7 and 16, phone and wide screen | the same emulators |
-| Browser | Ubuntu 24.04 | Chrome, Edge, Firefox, WebKit | the same |
+| Browser | Ubuntu 24.04 | Chrome, Edge, Firefox, WebKit; Safari on a Mac and in the simulator of an iPhone | the same without Safari |
 
 "Starts" means: the window appears, a picture of it is kept under **Artifacts**, nothing is written
 to the log as an error, and the program ends properly. Nobody but a person can say whether the
