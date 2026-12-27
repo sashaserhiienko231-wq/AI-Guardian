@@ -79,15 +79,15 @@ flutter test integration_test -d windows --dart-define=TEST_SERVER=http://127.0.
 
 ## Real browsers (`apps/mobile/integration_test/browser_test.py`)
 
-The test opens the finished browser version as a person would, in Chromium, Firefox, and WebKit, the
-engine of Safari. It covers the start without errors and without other sites, a check after a
+The test opens the finished browser version as a person would, in Chrome, Edge, Firefox, and WebKit,
+the engine of Safari. It covers the start without errors and without other sites, a check after a
 reload, both themes, every page on a phone, a tablet, and a computer, the leak check with the real
-service, a code from a picture and from the camera (Chromium, with a film instead of a camera), a
-right and a wrong token, two people, and a page that cannot load.
+service, a code from a picture and from the camera (Chrome and Edge, with a film instead of a
+camera), a right and a wrong token, two people, and a page that cannot load.
 
 ```powershell
 python -m pip install pytest playwright segno
-python -m playwright install chromium firefox webkit
+python -m playwright install firefox webkit
 bash scripts/build_web.sh
 ```
 
@@ -98,7 +98,8 @@ $env:TEST_SERVER = "http://127.0.0.1:8000"; $env:TEST_TOKEN = "<token>"
 python -m pytest apps\mobile\integration_test\browser_test.py
 ```
 
-`$env:TEST_BROWSERS = "chrome"` uses the installed Chrome and needs no download.
+Chrome and Edge are the installed ones. `$env:TEST_BROWSERS = "chrome"` leaves out the others and
+needs no download.
 
 ## On GitHub
 
@@ -113,7 +114,7 @@ tries the finished files on fresh computers:
 | macOS | macOS 15, Intel | macOS with an Apple chip and with an Intel processor | macOS 15, Intel |
 | iPhone, iPad | macOS 15, Intel | no device: unsigned | Simulators of an iPhone and an iPad |
 | Android | Windows Server 2025 | Emulators with Android 7 and 16, phone and wide screen | the same emulators |
-| Browser | Ubuntu 24.04 | Chromium, Firefox, WebKit | the same |
+| Browser | Ubuntu 24.04 | Chrome, Edge, Firefox, WebKit | the same |
 
 "Starts" means: the window appears, a picture of it is kept under **Artifacts**, nothing is written
 to the log as an error, and the program ends properly. Nobody but a person can say whether the

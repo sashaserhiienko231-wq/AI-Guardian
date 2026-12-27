@@ -303,7 +303,9 @@ jobs:
       - uses: ./.github/actions/test-server
       - run: |
           python -m pip install --quiet pytest playwright segno
-          python -m playwright install --with-deps chromium firefox webkit
+          python -m playwright install --with-deps firefox webkit
+          google-chrome --version
+          microsoft-edge --version
       - run: python -m pytest -q apps/mobile/integration_test/browser_test.py
         env:
           TEST_SERVER: http://127.0.0.1:8000

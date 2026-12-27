@@ -73,15 +73,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('every screen opens with real data', (tester) async {
+  testWidgets('every screen opens with real data in both themes', (
+    tester,
+  ) async {
     await start(tester);
-    for (final path in [
-      '/dashboard', '/link', '/email', '/password', '/processes', //
-      '/assistant', '/learning', '/history', '/settings',
-    ]) {
-      await goTo(tester, path);
-      expect(find.byType(PageHeading), findsOneWidget, reason: path);
-      expect(tester.takeException(), isNull, reason: path);
+    for (final brightness in Brightness.values) {
+      container
+          .read(darkThemeProvider.notifier)
+          .set(brightness == Brightness.dark);
+      for (final path in [
+        '/dashboard', '/link', '/email', '/password', '/processes', //
+        '/assistant', '/learning', '/history', '/settings',
+      ]) {
+        await goTo(tester, path);
+        final heading = find.byType(PageHeading);
+        expect(heading, findsOneWidget, reason: path);
+        expect(Theme.of(tester.element(heading)).brightness, brightness);
+        expect(tester.takeException(), isNull, reason: path);
+      }
     }
   });
 
@@ -276,5 +285,16 @@ void main() {
     }
     await goTo(tester, '/history');
     expect(find.text('paypa1-secure.com'), findsWidgets);
+
+    // The server disappears: the rules of the device go on.
+    await controller.save(
+      const ServerSettings(url: 'http://127.0.0.1:9', token: _token),
+    );
+    final alone = await container
+        .read(scanServiceProvider)
+        .scanUrl('https://paypa1-secure.com/login');
+    expect(alone.engine, ScanEngine.device);
+    expect(alone.serverProblem, isNotNull);
+    expect(alone.level, RiskLevel.high);
   }, skip: _server.isEmpty);
 }

@@ -1,15 +1,17 @@
 """Uses the browser version like a person, in real browsers and with a running server:
 
     python -m pip install pytest playwright segno
-    python -m playwright install chromium firefox webkit
+    python -m playwright install firefox webkit
     bash scripts/build_web.sh
     TEST_SERVER=http://127.0.0.1:8000 TEST_TOKEN=<API_AUTH_TOKEN of that test server> \
         python -m pytest apps/mobile/integration_test/browser_test.py
 
-TEST_BROWSERS=chrome uses the installed Chrome. TEST_PICTURES=<folder> keeps pictures.
+Chrome and Edge are the installed ones. TEST_BROWSERS=chrome,firefox leaves the others out,
+and TEST_PICTURES=<folder> keeps pictures.
 """
 import base64
 import io
+import json
 import os
 import re
 from pathlib import Path
@@ -23,7 +25,7 @@ expect = sync_api.expect
 SERVER = os.getenv("TEST_SERVER", "").rstrip("/")
 TOKEN = os.getenv("TEST_TOKEN", "")
 PICTURES = os.getenv("TEST_PICTURES")
-BROWSERS = os.getenv("TEST_BROWSERS", "chromium,firefox,webkit").split(",")
+BROWSERS = os.getenv("TEST_BROWSERS", "chrome,msedge,firefox,webkit").split(",")
 QR_SITE = "xn--80ak6aa92e.com"
 QR_ADDRESS = f"https://{QR_SITE}/login"
 PAGES = {
@@ -57,18 +59,17 @@ def _film_of_a_code(width=640, height=480, scale=8):
 
 @pytest.fixture(scope="session", params=BROWSERS)
 def browser(request, tmp_path_factory):
+    name = request.param
     with sync_api.sync_playwright() as playwright:
-        name = request.param
-        if name in ("chromium", "chrome"):
+        if name in ("chrome", "msedge"):
             film = tmp_path_factory.mktemp("camera") / "code.y4m"
             film.write_bytes(_film_of_a_code())
-            started = playwright.chromium.launch(
-                channel="chrome" if name == "chrome" else None,
-                args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
-                      f"--use-file-for-fake-video-capture={film}"])
+            started = playwright.chromium.launch(channel=name, args=[
+                "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+                f"--use-file-for-fake-video-capture={film}"])
         else:
             started = getattr(playwright, name).launch()
-        yield started
+        yield name, started
         started.close()
 
 
@@ -76,8 +77,8 @@ class Page:
     """One person with one device."""
 
     def __init__(self, browser, **options):
-        self.name = browser.browser_type.name
-        self.context = browser.new_context(**{"viewport": {"width": 1366, "height": 860}, "locale": "uk-UA"} | options)
+        self.name, started = browser
+        self.context = started.new_context(**{"viewport": {"width": 1366, "height": 860}, "locale": "uk-UA"} | options)
         self.page = self.context.new_page()
         self.problems, self.outside = [], set()
         self.page.on("pageerror", lambda error: self.problems.append(str(error)))
@@ -184,8 +185,9 @@ def test_a_check_survives_a_new_start_and_belongs_to_one_browser(person):
     me.page.reload()
     me.open("/history")
     me.shows("paypa1-secure.com")
-    stored = me.page.evaluate("JSON.stringify(localStorage)")
-    assert "paypa1-secure.com" in stored and "token=secret" not in stored
+    history = json.loads(me.page.evaluate("JSON.parse(localStorage.getItem('flutter.history'))"))
+    assert [check["target"] for check in history["scans"]] == ["paypa1-secure.com"]
+    assert "token=secret" not in me.page.evaluate("JSON.stringify(localStorage)")
     # Nothing was sent anywhere without a server.
     assert me.problems == [] and me.outside == set()
 
@@ -249,8 +251,8 @@ def test_a_picture_with_a_code(person):
 
 def test_the_camera_reads_a_code(person):
     me = person()
-    if me.name != "chromium":
-        pytest.skip("Only Chromium can be given a film in place of a camera")
+    if me.name in ("firefox", "webkit"):
+        pytest.skip("Only Chrome and Edge can be given a film in place of a camera")
     me.open("/qr")
     me.press("Камера")
     me.shows("Високий ризик")
