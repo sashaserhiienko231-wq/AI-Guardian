@@ -1,0 +1,19 @@
+name: Set up Flutter
+description: Installs the Flutter version of this project and downloads its packages.
+runs:
+  using: composite
+  steps:
+    - if: runner.arch == 'X64' || runner.os == 'macOS'
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: "3.41.5"
+        cache: true
+    # There is no ready archive for ARM processors, but the repository works on them.
+    - if: runner.arch == 'ARM64' && runner.os != 'macOS'
+      shell: bash
+      run: |
+        git clone --quiet --depth 1 --branch 3.41.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+        echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+    - shell: bash
+      working-directory: apps/mobile
+      run: flutter pub get

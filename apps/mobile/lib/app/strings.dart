@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show TargetPlatform;
+
 import '../services/password_tools.dart';
 import '../services/process_scanner.dart';
 import '../services/scan_report.dart';
@@ -856,8 +858,12 @@ class AppStrings {
     'Сповіщати про небезпечні листи',
   );
   String get mailNotifyText => _text(
-    'Android may delay the check to save the battery. On Windows the application must be open.',
-    'Android може відкладати перевірку, щоб берегти батарею. У Windows застосунок має бути відкритий.',
+    'A phone may delay the check to save the battery. On a computer the application must be open.',
+    'Телефон може відкладати перевірку, щоб берегти батарею. На комп’ютері застосунок має бути відкритий.',
+  );
+  String get mailNotifyInBrowser => _text(
+    'They come only while this page is open in the browser.',
+    'Вони надходять, лише поки ця сторінка відкрита в браузері.',
   );
   String get notificationsBlocked => _text(
     'Notifications are not allowed. Allow them in the system settings.',
@@ -1002,6 +1008,10 @@ class AppStrings {
     'Allow the camera in the system settings, or choose an image with the code.',
     'Дозвольте камеру в налаштуваннях системи або виберіть зображення з кодом.',
   );
+  String get cameraDeniedInBrowser => _text(
+    'Allow the camera for this page next to its address in the browser, or choose an image with the code.',
+    'Дозвольте камеру для цієї сторінки біля її адреси в браузері або виберіть зображення з кодом.',
+  );
   String get openSettings => _text('Open settings', 'Відкрити налаштування');
   String get cameraFailed =>
       _text('The camera is not available', 'Камера недоступна');
@@ -1013,10 +1023,20 @@ class AppStrings {
       _text('Starting the camera…', 'Вмикаємо камеру…');
   String get chooseQrImage => _text('Choose an image', 'Вибрати зображення');
   String get pasteQrImage => _text('Paste an image', 'Вставити зображення');
-  String get pasteQrImageHint => _text(
-    'Take a screenshot with Win + Shift + S and paste it here.',
-    'Зробіть знімок екрана через Win + Shift + S і вставте його сюди.',
-  );
+  String pasteQrImageHint(TargetPlatform system) => switch (system) {
+    TargetPlatform.macOS => _text(
+      'Copy a part of the screen with Ctrl + Cmd + Shift + 4 and paste it here.',
+      'Скопіюйте частину екрана через Ctrl + Cmd + Shift + 4 і вставте її сюди.',
+    ),
+    TargetPlatform.linux => _text(
+      'Copy a screenshot and paste it here.',
+      'Скопіюйте знімок екрана і вставте його сюди.',
+    ),
+    _ => _text(
+      'Take a screenshot with Win + Shift + S and paste it here.',
+      'Зробіть знімок екрана через Win + Shift + S і вставте його сюди.',
+    ),
+  };
   String get noClipboardImage =>
       _text('The clipboard has no image.', 'У буфері обміну немає зображення.');
   String get dropQrImage => _text(
@@ -1062,9 +1082,9 @@ class AppStrings {
     'AI Guardian never opens the content of a code by itself.',
     'AI Guardian ніколи не відкриває вміст коду самостійно.',
   );
-  String get noCameraOnWindows => _text(
-    'On Windows codes are read from images. The camera works in the Android application.',
-    'У Windows коди зчитуються із зображень. Камера працює в застосунку для Android.',
+  String get noCameraHere => _text(
+    'In this program codes are read from images. The camera works on a phone, on a Mac and in the browser version.',
+    'У цій програмі коди зчитуються із зображень. Камера працює на телефоні, на Mac і у версії для браузера.',
   );
 
   // --- Passwords ------------------------------------------------------------------
@@ -1323,6 +1343,10 @@ class AppStrings {
   String get passwordCopiedOnPhone => _text(
     'Password copied. Come back here in a minute: the phone lets the app clear the clipboard only while it is open.',
     'Пароль скопійовано. Поверніться сюди за хвилину: телефон дозволяє очистити буфер обміну лише з відкритого застосунку.',
+  );
+  String get passwordCopiedInBrowser => _text(
+    'Password copied. A page cannot clear the clipboard, so copy something else afterwards.',
+    'Пароль скопійовано. Сторінка не може очистити буфер обміну, тому скопіюйте потім щось інше.',
   );
 
   // --- Assistant ------------------------------------------------------------------
@@ -1832,6 +1856,10 @@ class AppStrings {
     'The token is kept in the protected storage of the system.',
     'Токен зберігається в захищеному сховищі системи.',
   );
+  String get serverTokenInBrowser => _text(
+    'The token stays in this browser. Whoever uses the same browser profile can use it too.',
+    'Токен залишається в цьому браузері. Ним зможе скористатися кожен, хто працює в тому самому профілі браузера.',
+  );
   String get personalKeyTitle =>
       _text('Use on my other device too', 'Для мого другого пристрою');
   String get personalKeyText => _text(
@@ -1842,6 +1870,10 @@ class AppStrings {
   String get personalKeyCopied => _text(
     'The key is copied and soon leaves the clipboard. Paste it only on your own device.',
     'Ключ скопійовано, невдовзі він зникне з буфера обміну. Вставляйте його лише на своєму пристрої.',
+  );
+  String get personalKeyCopiedInBrowser => _text(
+    'The key is copied. Paste it only on your own device, then copy something else: a page cannot clear the clipboard.',
+    'Ключ скопійовано. Вставте його лише на своєму пристрої, а потім скопіюйте щось інше: сторінка не може очистити буфер обміну.',
   );
   String get personalKeyInvalid => _text(
     'Paste the whole key from your other device.',
@@ -1920,12 +1952,12 @@ class AppStrings {
     'Це перегляд розташування та назв файлів, а не антивірус. Нічого не зупиняється, не видаляється й не надсилається.',
   );
   String get platformUnavailable => _text(
-    'This check works only on Windows',
-    'Ця перевірка працює лише у Windows',
+    'This check works only on computers',
+    'Ця перевірка працює лише на комп’ютерах',
   );
   String get platformUnavailableText => _text(
-    'Android does not let applications see other running programs.',
-    'Android не дозволяє застосункам бачити інші запущені програми.',
+    'Phones and browsers do not let applications see other running programs. Use the program for Windows, macOS or Linux.',
+    'Телефони й браузери не дозволяють застосункам бачити інші запущені програми. Скористайтеся програмою для Windows, macOS або Linux.',
   );
   String get processIdle =>
       _text('The check has not been run yet', 'Перевірку ще не запускали');
@@ -1953,7 +1985,7 @@ class AppStrings {
   String get processesChecked => _text('Checked', 'Перевірено');
   String get processesSuspicious => _text('Need attention', 'Потребують уваги');
   String get processesHidden =>
-      _text('Hidden by Windows', 'Приховано системою Windows');
+      _text('Hidden by the system', 'Приховано системою');
   String get processSearch =>
       _text('Name, PID or folder', 'Назва, PID або папка');
   String get processAll => _text('All', 'Усі');
@@ -1980,8 +2012,8 @@ class AppStrings {
       'Працює з тимчасової папки або «Завантажень»',
     ),
     ProcessReason.systemNameElsewhere => _text(
-      'Has the name of a Windows program but runs from another folder',
-      'Має назву програми Windows, але працює з іншої папки',
+      'Has the name of a system program but runs from another folder',
+      'Має назву системної програми, але працює з іншої папки',
     ),
     ProcessReason.doubleExtension => _text(
       'The name has two extensions, as in “invoice.pdf.exe”',
@@ -1989,13 +2021,17 @@ class AppStrings {
     ),
   };
   String get processReadError => _text(
-    'Windows did not return the list of processes.',
-    'Windows не повернула список процесів.',
+    'The system did not return the list of processes.',
+    'Система не повернула список процесів.',
   );
   String get copyPath => _text('Copy path', 'Копіювати шлях');
 
   // --- Errors ---------------------------------------------------------------------
 
+  String get otherServerInBrowser => _text(
+    'The browser version works only with the server it comes from. Open the address of the other server in the browser.',
+    'Версія для браузера працює лише зі своїм сервером. Щоб користуватися іншим, відкрийте в браузері його адресу.',
+  );
   String get networkError =>
       _text('The server cannot be reached.', 'Немає зв’язку із сервером.');
   String get timeoutError => _text(

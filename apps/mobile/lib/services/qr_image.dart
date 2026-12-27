@@ -38,7 +38,7 @@ abstract final class QrImage {
     return compute(_read, request);
   }
 
-  /// The picture in the Windows clipboard as a BMP file, or null.
+  /// The picture in the clipboard of a computer as a file, or null.
   static Future<Uint8List?> fromClipboard() =>
       _channel.invokeMethod<Uint8List>('readImage');
 
@@ -52,8 +52,9 @@ abstract final class QrImage {
           math.min(255, rgba[i * 4 + offset] + 255 - alpha);
       pixels[i] = blend(0) << 16 | blend(1) << 8 | blend(2);
     }
-    // This runs in its own isolate, so the package state is always fresh.
+    // Every isolate has its own state of the package; a browser has only one.
     for (final charset in CharacterSetECI.all) {
+      if (charset.encoding is _UnsignedBytes) break;
       charset.encoding = _UnsignedBytes(charset.encoding);
     }
     final source = RGBLuminanceSource(width, height, pixels);

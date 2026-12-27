@@ -10,6 +10,8 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  FlMethodChannel* window_channel;
+  FlMethodChannel* clipboard_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -19,9 +21,72 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+// The application has its own theme switch, so the title bar follows it and not
+// the theme of the desktop.
+static void window_call_cb(FlMethodChannel* channel, FlMethodCall* call,
+                           gpointer user_data) {
+  FlValue* arguments = fl_method_call_get_args(call);
+  FlValue* background =
+      fl_value_get_type(arguments) == FL_VALUE_TYPE_MAP
+          ? fl_value_lookup_string(arguments, "background")
+          : nullptr;
+  if (g_strcmp0(fl_method_call_get_name(call), "paintTitleBar") != 0 ||
+      background == nullptr) {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  const int64_t argb = fl_value_get_int(background);
+  const int64_t light =
+      ((argb >> 16) & 0xFF) + ((argb >> 8) & 0xFF) + (argb & 0xFF);
+  g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme",
+               light < 384, nullptr);
+  fl_method_call_respond_success(call, nullptr, nullptr);
+}
+
+static void image_received_cb(GtkClipboard* clipboard, GdkPixbuf* picture,
+                              gpointer user_data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user_data);
+  g_autoptr(FlValue) file = nullptr;
+  g_autofree gchar* png = nullptr;
+  gsize size = 0;
+  if (picture != nullptr &&
+      gdk_pixbuf_save_to_buffer(picture, &png, &size, "png", nullptr,
+                                nullptr)) {
+    file = fl_value_new_uint8_list(reinterpret_cast<const uint8_t*>(png), size);
+  }
+  fl_method_call_respond_success(call, file, nullptr);
+}
+
+static void clipboard_call_cb(FlMethodChannel* channel, FlMethodCall* call,
+                              gpointer user_data) {
+  if (g_strcmp0(fl_method_call_get_name(call), "readImage") != 0) {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  gtk_clipboard_request_image(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD),
+                              image_received_cb, g_object_ref(call));
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  // A second start shows the window that is open already: two copies would
+  // overwrite the saved checks of each other.
+  GtkWindow* open_window =
+      gtk_application_get_active_window(GTK_APPLICATION(application));
+  if (open_window != nullptr) {
+    gtk_window_present(open_window);
+    return;
+  }
+
+  // Also without an installation, when the desktop does not know the icon.
+  g_autofree gchar* program = g_file_read_link("/proc/self/exe", nullptr);
+  if (program != nullptr) {
+    g_autofree gchar* folder = g_path_get_dirname(program);
+    g_autofree gchar* icon =
+        g_build_filename(folder, "data", "icon.png", nullptr);
+    gtk_window_set_default_icon_from_file(icon, nullptr);
+  }
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
@@ -45,14 +110,14 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "ai_guardian");
+    gtk_header_bar_set_title(header_bar, "AI Guardian");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "ai_guardian");
+    gtk_window_set_title(window, "AI Guardian");
   }
 
-  gtk_window_set_default_size(window, 1280, 720);
+  gtk_window_set_default_size(window, 1280, 800);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
@@ -60,10 +125,9 @@ static void my_application_activate(GApplication* application) {
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
-  // Background defaults to black, override it here if necessary, e.g. #00000000
-  // for transparent.
-  gdk_rgba_parse(&background_color, "#000000");
+  gdk_rgba_parse(&background_color, "#0A0F1B");
   fl_view_set_background_color(view, &background_color);
+  gtk_widget_set_size_request(GTK_WIDGET(view), 380, 520);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
@@ -74,6 +138,18 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  FlBinaryMessenger* messenger =
+      fl_engine_get_binary_messenger(fl_view_get_engine(view));
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->window_channel = fl_method_channel_new(messenger, "ai_guardian/window",
+                                               FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->window_channel,
+                                            window_call_cb, nullptr, nullptr);
+  self->clipboard_channel = fl_method_channel_new(
+      messenger, "ai_guardian/clipboard", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->clipboard_channel, clipboard_call_cb, nullptr, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -121,6 +197,8 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->window_channel);
+  g_clear_object(&self->clipboard_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
@@ -144,5 +222,6 @@ MyApplication* my_application_new() {
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     static_cast<GApplicationFlags>(0),
+                                     nullptr));
 }

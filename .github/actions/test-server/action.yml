@@ -1,0 +1,28 @@
+name: Start a test server
+description: >-
+  Starts the server of this project on port 8000 with an empty database and invented
+  settings, for tests that need a real one.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+        cache: pip
+        cache-dependency-path: backend/requirements.txt
+    - shell: bash
+      working-directory: backend
+      env:
+        AI_GUARDIAN_SKIP_DOTENV: "1"
+        API_AUTH_TOKEN: only-for-the-tests-of-this-project
+        BLOCKLIST_UPDATE_HOURS: "0"
+        DATABASE_URL: sqlite:///./builds-test.db
+      run: |
+        python -m pip install --quiet -r requirements.txt
+        python -m uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/server.log" 2>&1 &
+        for _ in $(seq 60); do
+          curl --fail --silent http://127.0.0.1:8000/ready && exit 0
+          sleep 2
+        done
+        cat "$RUNNER_TEMP/server.log"
+        exit 1

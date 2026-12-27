@@ -20,8 +20,16 @@
 	<string>$(FLUTTER_BUILD_NAME)</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>The camera reads QR codes. No picture is saved or sent.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Needed only for your own AI Guardian server in the home network.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>To save the table with the history of checks.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSMainNibFile</key>

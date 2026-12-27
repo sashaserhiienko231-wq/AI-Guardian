@@ -4,7 +4,7 @@ publish_to: 'none'
 
 # On Windows the build name becomes the product version; on Android the number
 # after the plus sign is the version code and must grow with every release.
-version: 3.0.0+4
+version: 4.0.0+5
 
 environment:
   sdk: ^3.11.3
@@ -73,3 +73,7 @@ flutter:
     - family: Lucide
       fonts:
         - asset: assets/fonts/Lucide.ttf
+    # Without a family of this name a browser asks Google for it at every start.
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf

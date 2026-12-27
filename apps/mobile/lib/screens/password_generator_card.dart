@@ -55,11 +55,15 @@ class _PasswordGeneratorCardState extends ConsumerState<PasswordGeneratorCard> {
     await ref.read(passwordClipboardProvider).copy(_password);
     if (!mounted) return;
     final strings = widget.strings;
-    showNotice(context, switch (defaultTargetPlatform) {
-      TargetPlatform.android ||
-      TargetPlatform.iOS => strings.passwordCopiedOnPhone,
-      _ => strings.passwordCopied,
-    }, icon: AppIcons.check);
+    showNotice(
+      context,
+      kIsWeb
+          ? strings.passwordCopiedInBrowser
+          : defaultTargetPlatform == TargetPlatform.android
+          ? strings.passwordCopiedOnPhone
+          : strings.passwordCopied,
+      icon: AppIcons.check,
+    );
   }
 
   @override

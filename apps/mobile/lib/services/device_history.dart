@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'scan_report.dart';
 
@@ -61,49 +62,95 @@ class HistoryPageData {
   final int total;
 }
 
-/// Checks made on this device, stored in one JSON file.
-///
-/// The file is replaced through a temporary copy, so a crash or a power loss
-/// while saving cannot leave a half-written history behind.
-class DeviceHistory extends ChangeNotifier {
-  DeviceHistory._(this._file, this._entries);
+/// The place where the checks wait between two starts.
+typedef _Storage = ({
+  Future<String?> Function() read,
+  Future<void> Function(String json) write,
+  Future<void> Function() setAside,
 
-  /// History that lives only as long as the application, for tests and web.
+  /// Whether somebody else writes there too.
+  bool shared,
+});
+
+/// Checks made on this device: one JSON text in a file, or in the storage of
+/// the browser.
+class DeviceHistory extends ChangeNotifier {
+  DeviceHistory._(this._storage, this._entries);
+
+  /// History that lives only as long as the application, for tests.
   DeviceHistory.inMemory([List<HistoryEntry> entries = const []])
     : this._(null, [...entries]);
 
   static const maximumEntries = 1000;
 
-  static Future<DeviceHistory> open(Directory directory) async {
+  static Future<DeviceHistory> open(Directory directory) {
     final file = File('${directory.path}${Platform.pathSeparator}history.json');
-    final entries = <HistoryEntry>[];
-    if (await file.exists()) {
-      try {
-        final json = jsonDecode(await file.readAsString());
-        for (final item in (json as Map<String, dynamic>)['scans'] as List) {
-          entries.add(HistoryEntry.fromJson(item as Map<String, dynamic>));
-        }
-      } on Object catch (error, stack) {
-        // Keep the unreadable file for inspection and start a new history.
-        await file.rename('${file.path}.damaged');
-        entries.clear();
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'AI Guardian',
-            context: ErrorDescription('while reading the device history'),
-          ),
-        );
-      }
-    }
-    entries.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    return DeviceHistory._(file, entries);
+    return _open((
+      read: () async => await file.exists() ? await file.readAsString() : null,
+      // Replaced through a temporary copy, so a crash or a power loss while
+      // saving cannot leave a half-written history behind.
+      write: (json) async {
+        final temporary = File('${file.path}.tmp');
+        await temporary.writeAsString(json, flush: true);
+        await temporary.rename(file.path);
+      },
+      setAside: () async => file.rename('${file.path}.damaged'),
+      shared: false,
+    ));
   }
 
-  final File? _file;
-  final List<HistoryEntry> _entries;
-  Future<void> _writing = Future.value();
+  /// For the browser version, which has no files. Other tabs with the same
+  /// page share this storage.
+  static Future<DeviceHistory> inBrowser(SharedPreferences preferences) {
+    const key = 'history';
+    return _open((
+      read: () async {
+        await preferences.reload();
+        return preferences.getString(key);
+      },
+      write: (json) => preferences.setString(key, json),
+      setAside: () async {
+        await preferences.setString(
+          '$key.damaged',
+          preferences.getString(key) ?? '',
+        );
+        await preferences.remove(key);
+      },
+      shared: true,
+    ));
+  }
+
+  static Future<DeviceHistory> _open(_Storage storage) async {
+    var entries = <HistoryEntry>[];
+    try {
+      entries = _parse(await storage.read());
+    } on Object catch (error, stack) {
+      // Keep the unreadable text for inspection and start a new history.
+      await storage.setAside();
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'AI Guardian',
+          context: ErrorDescription('while reading the device history'),
+        ),
+      );
+    }
+    return DeviceHistory._(storage, entries);
+  }
+
+  static List<HistoryEntry> _parse(String? text) {
+    if (text == null) return [];
+    final json = jsonDecode(text) as Map<String, dynamic>;
+    return [
+      for (final item in json['scans'] as List)
+        HistoryEntry.fromJson(item as Map<String, dynamic>),
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  final _Storage? _storage;
+  List<HistoryEntry> _entries;
+  Future<void> _saving = Future.value();
 
   int get length => _entries.length;
 
@@ -121,41 +168,31 @@ class DeviceHistory extends ChangeNotifier {
           .toList(growable: false);
 
   Future<void> add(ScanReport report) {
-    _entries.insert(
-      0,
-      HistoryEntry(
-        id: _newId(),
-        kind: report.kind,
-        score: report.score,
-        category: report.category,
-        findings: report.findings,
-        target: report.target,
-        createdAt: DateTime.now(),
-      ),
+    final entry = HistoryEntry(
+      id: _newId(),
+      kind: report.kind,
+      score: report.score,
+      category: report.category,
+      findings: report.findings,
+      target: report.target,
+      createdAt: DateTime.now(),
     );
-    if (_entries.length > maximumEntries) {
-      _entries.removeRange(maximumEntries, _entries.length);
-    }
-    return _changed();
+    return _change(
+      () => _entries = [entry, ..._entries.take(maximumEntries - 1)],
+    );
   }
 
-  Future<void> remove(String id) {
-    _entries.removeWhere((entry) => entry.id == id);
-    return _changed();
-  }
+  Future<void> remove(String id) =>
+      _change(() => _entries.removeWhere((entry) => entry.id == id));
 
-  Future<void> clear() {
-    _entries.clear();
-    return _changed();
-  }
+  Future<void> clear() => _change(() => _entries = []);
 
   /// Deletes checks older than [days]; `0` keeps everything.
   Future<void> deleteOlderThan(int days) {
-    if (days <= 0) return Future.value();
     final limit = DateTime.now().subtract(Duration(days: days));
-    final before = _entries.length;
-    _entries.removeWhere((entry) => entry.createdAt.isBefore(limit));
-    return _entries.length == before ? Future.value() : _changed();
+    bool old(HistoryEntry entry) => entry.createdAt.isBefore(limit);
+    if (days <= 0 || !_entries.any(old)) return Future.value();
+    return _change(() => _entries.removeWhere(old));
   }
 
   HistoryPageData find(HistoryQuery query) {
@@ -214,21 +251,27 @@ class DeviceHistory extends ChangeNotifier {
     ].join('\r\n');
   }
 
-  Future<void> _changed() {
-    notifyListeners();
-    final file = _file;
-    if (file == null) return Future.value();
-    // Writes are queued so that two quick checks cannot overlap.
-    return _writing = _writing.catchError((_) {}).then((_) async {
-      final temporary = File('${file.path}.tmp');
-      await temporary.writeAsString(
+  /// Applies [action] and saves the result. Changes wait for each other, so
+  /// that two quick checks cannot overlap.
+  Future<void> _change(void Function() action) {
+    final storage = _storage;
+    if (storage == null || !storage.shared) {
+      action();
+      notifyListeners();
+    }
+    if (storage == null) return Future.value();
+    return _saving = _saving.catchError((_) {}).then((_) async {
+      if (storage.shared) {
+        _entries = _parse(await storage.read());
+        action();
+        notifyListeners();
+      }
+      await storage.write(
         jsonEncode({
           'version': 1,
           'scans': [for (final entry in _entries) entry.toJson()],
         }),
-        flush: true,
       );
-      await temporary.rename(file.path);
     });
   }
 

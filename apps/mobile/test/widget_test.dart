@@ -2,6 +2,7 @@ import 'package:ai_guardian/app/app_shell.dart';
 import 'package:ai_guardian/app/design_system.dart';
 import 'package:ai_guardian/services/lessons.dart';
 import 'package:ai_guardian/services/scan_report.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1049,15 +1050,25 @@ void main() {
       expect(find.textContaining('на ознаки шахрайства'), findsOneWidget);
     });
 
-    desktopTest('keyboard shortcuts open the screens', (tester) async {
-      final app = await TestApp.create();
-      await app.pump(tester);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
-      await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('url-input')), findsOneWidget);
-    });
+    testWidgets(
+      'keyboard shortcuts open the screens',
+      (tester) async {
+        final app = await TestApp.create();
+        await app.pump(tester);
+        final key = defaultTargetPlatform == TargetPlatform.macOS
+            ? LogicalKeyboardKey.meta
+            : LogicalKeyboardKey.control;
+        await tester.sendKeyDownEvent(key);
+        await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+        await tester.sendKeyUpEvent(key);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('url-input')), findsOneWidget);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+      }),
+    );
 
     final entries = [
       for (var i = 0; i < 45; i++)

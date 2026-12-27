@@ -12,6 +12,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from app.api.v1.mail import mail_router, public_mail_router
 from app.api.v1.routes import public_router, readiness, router
+from app.core.browser_app import add_browser_app
 from app.core.config import ENV_FILES, MINIMUM_TOKEN, VERSION, access_tokens, is_production
 from app.core.database import SessionLocal, init_database
 from app.core.limits import RequestLimitsMiddleware, SlidingWindowLimiter
@@ -152,6 +153,7 @@ def root_health():
 
 
 app.add_api_route("/ready", readiness, methods=["GET"])
+add_browser_app(app)
 
 
 @app.exception_handler(UrlValidationError)

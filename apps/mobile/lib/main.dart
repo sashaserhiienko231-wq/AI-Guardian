@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,6 +36,9 @@ import 'services/title_bar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // A browser cannot tell whether somebody uses a screen reader. Without this
+  // the page would be one empty picture for it.
+  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
   LicenseRegistry.addLicense(_fontLicenses);
   try {
     final container = await createContainer();
@@ -77,12 +81,12 @@ Stream<LicenseEntry> _fontLicenses() async* {
 Future<ProviderContainer> createContainer({Directory? historyFolder}) async {
   const secrets = SystemSecretStore();
   await _repairSettings();
-  final (preferences, engine, guide, lessons, history, token, key) = await (
-    SharedPreferences.getInstance(),
+  final preferences = await SharedPreferences.getInstance();
+  final (engine, guide, lessons, history, token, key) = await (
     SecurityEngine.load(rootBundle),
     AssistantGuide.load(rootBundle),
     Lesson.load(rootBundle),
-    _openHistory(historyFolder),
+    _openHistory(historyFolder, preferences),
     _readToken(secrets),
     _readDeviceKey(secrets),
   ).wait;
@@ -120,8 +124,11 @@ Future<void> _repairSettings() async {
   }
 }
 
-Future<DeviceHistory> _openHistory(Directory? folder) async {
-  if (kIsWeb) return DeviceHistory.inMemory();
+Future<DeviceHistory> _openHistory(
+  Directory? folder,
+  SharedPreferences preferences,
+) async {
+  if (kIsWeb) return DeviceHistory.inBrowser(preferences);
   final directory = folder ?? await getApplicationSupportDirectory();
   return DeviceHistory.open(await Directory(directory.path).create());
 }

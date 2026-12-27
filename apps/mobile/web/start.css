@@ -1,0 +1,11 @@
+/* A file and not a <style>: the server allows no code inside the page. */
+html, body { margin: 0; height: 100%; background: #0A0F1B; }
+#start {
+  position: fixed; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 24px;
+  color: #EAF0FA; font: 600 18px/1.5 system-ui, sans-serif; text-align: center;
+}
+#start svg { width: 96px; height: 96px; animation: start 1.6s ease-in-out infinite alternate; }
+#start p { margin: 0; padding: 0 24px; }
+@keyframes start { from { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { #start svg { animation: none; } }

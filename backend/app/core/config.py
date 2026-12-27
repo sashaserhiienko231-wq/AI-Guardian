@@ -7,7 +7,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-VERSION = "3.0.0"
+VERSION = "4.0.0"
 MINIMUM_TOKEN = 32  # Only the length protects a token from guessing.
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 # They follow from this file, not from the folder in which the server was started.

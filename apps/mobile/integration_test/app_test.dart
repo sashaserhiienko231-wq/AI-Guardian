@@ -9,6 +9,7 @@ import 'package:ai_guardian/app/mail.dart';
 import 'package:ai_guardian/app/providers.dart';
 import 'package:ai_guardian/main.dart';
 import 'package:ai_guardian/services/api_client.dart';
+import 'package:ai_guardian/services/mail_notifier.dart';
 import 'package:ai_guardian/services/process_scanner.dart';
 import 'package:ai_guardian/services/qr_image.dart';
 import 'package:ai_guardian/services/scan_report.dart';
@@ -21,15 +22,19 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zxing2/qrcode.dart';
 
-/// Runs the real application with its real plugins and files:
+/// Runs the real application with its real plugins and files, on a computer, a
+/// phone or a simulator:
 ///
 ///     flutter test integration_test -d windows
+///
+/// A browser has its own test, `browser_test.py`.
 ///
 /// To include the scenarios that need the backend, start it and add
 /// `--dart-define=TEST_SERVER=http://127.0.0.1:8000` and
 /// `--dart-define=TEST_TOKEN=<API_AUTH_TOKEN of that test server>`.
 const _server = String.fromEnvironment('TEST_SERVER');
 const _token = String.fromEnvironment('TEST_TOKEN');
+final _isPhone = Platform.isAndroid || Platform.isIOS;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -140,47 +145,64 @@ void main() {
     expect(await store.read(), '');
   });
 
-  testWidgets('a second copy closes and leaves the history alone', (
-    tester,
-  ) async {
-    await start(tester);
-    await container
-        .read(scanServiceProvider)
-        .scanUrl('https://paypa1.com/login');
-    final file = File('${folder.path}${Platform.pathSeparator}history.json');
-    final before = await file.readAsString();
+  testWidgets(
+    'a second copy closes and leaves the history alone',
+    (tester) async {
+      await start(tester);
+      await container
+          .read(scanServiceProvider)
+          .scanUrl('https://paypa1.com/login');
+      final file = File('${folder.path}${Platform.pathSeparator}history.json');
+      final before = await file.readAsString();
 
-    // Two copies at once, because people also click twice.
-    final copies = await Future.wait([
-      for (var i = 0; i < 2; i++)
-        Process.start(Platform.resolvedExecutable, const []),
-    ]);
-    for (final copy in copies) {
-      final code = await copy.exitCode.timeout(
-        const Duration(seconds: 15),
-        onTimeout: () {
-          copy.kill();
-          return -1;
-        },
-      );
-      expect(code, 0, reason: 'a second copy must not keep running');
-    }
-    expect(await file.readAsString(), before);
-    await tester.pumpAndSettle();
-    expect(find.byType(AppShell), findsOneWidget);
-  }, skip: !Platform.isWindows);
+      // Two copies at once, because people also click twice.
+      final copies = await Future.wait([
+        for (var i = 0; i < 2; i++)
+          Process.start(Platform.resolvedExecutable, const []),
+      ]);
+      for (final copy in copies) {
+        final code = await copy.exitCode.timeout(
+          const Duration(seconds: 15),
+          onTimeout: () {
+            copy.kill();
+            return -1;
+          },
+        );
+        expect(code, 0, reason: 'a second copy must not keep running');
+      }
+      expect(await file.readAsString(), before);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppShell), findsOneWidget);
+      // macOS itself opens an application only once.
+    },
+    skip: !Platform.isWindows && !Platform.isLinux,
+  );
 
-  testWidgets('Windows lists its running processes', (tester) async {
+  testWidgets('a computer lists its running programs', (tester) async {
     final report = await const ProcessScanner().scan();
     expect(report.checked, greaterThan(10));
     for (final process in report.processes) {
-      expect(process.path, endsWith(process.name));
+      // Linux lets a program choose its own name.
+      if (!Platform.isLinux) expect(process.path, endsWith(process.name));
       expect(process.processId, isPositive);
+      expect(process.processId, isNot(pid));
       expect(process.isSuspicious, process.reasons.isNotEmpty);
     }
     // Only the call itself is checked: the clipboard belongs to the person.
     await QrImage.fromClipboard();
-  }, skip: !Platform.isWindows);
+  }, skip: _isPhone);
+
+  testWidgets('the notifications of the system are connected', (tester) async {
+    final before = FlutterError.onError;
+    final problems = <FlutterErrorDetails>[];
+    FlutterError.onError = problems.add;
+    await SystemMailNotifier().show(threats: const [], uk: true);
+    FlutterError.onError = before;
+    expect(problems, isEmpty);
+    // The regular check of a phone; a computer ignores both calls.
+    await SystemMailNotifier().schedule(enabled: true, minutes: 15);
+    await SystemMailNotifier().schedule(enabled: false, minutes: 15);
+  });
 
   testWidgets('a leaked password is recognised by the real service', (
     tester,

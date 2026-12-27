@@ -1,0 +1,7 @@
+#!/bin/sh
+# Nearly every desktop has this library; the others get the copy in this file.
+here=$(dirname "$(readlink -f "$0")")
+if ! PATH="$PATH:/usr/sbin:/sbin" ldconfig -p 2>/dev/null | grep -q 'libsecret-1\.so\.0'; then
+  export LD_LIBRARY_PATH="$here/usr/lib/fallback"
+fi
+exec "$here/usr/lib/ai-guardian/ai_guardian" "$@"

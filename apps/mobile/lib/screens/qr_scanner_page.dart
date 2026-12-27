@@ -15,17 +15,19 @@ import 'qr_camera.dart';
 import 'scan_result.dart';
 import 'shared_widgets.dart';
 
-/// Platforms where the camera plugin works. Windows has no implementation.
-bool get _hasCamera =>
+/// A phone is held in front of a code. On a computer and in a browser the
+/// camera starts only when the person asks for it.
+bool get _isPhone =>
     !kIsWeb &&
-    const {
-      TargetPlatform.android,
-      TargetPlatform.iOS,
-      TargetPlatform.macOS,
-    }.contains(defaultTargetPlatform);
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
 
-bool get _isWindows =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+/// The camera plugin has no implementation for Windows and Linux.
+bool get _hasCamera =>
+    kIsWeb || _isPhone || defaultTargetPlatform == TargetPlatform.macOS;
+
+/// Only the programs for computers can read a picture from the clipboard.
+bool get _canPaste => !kIsWeb && !_isPhone;
 
 class QrScannerPage extends ConsumerStatefulWidget {
   const QrScannerPage({super.key});
@@ -38,7 +40,7 @@ class _QrScannerPageState extends ConsumerState<QrScannerPage> {
   static const _maximumImageBytes = 25 * 1024 * 1024;
 
   final _content = TextEditingController();
-  late bool _useCamera = _hasCamera;
+  bool _useCamera = _isPhone;
   ScanReport? _report;
   String? _checkedContent;
   String? _error;
@@ -189,16 +191,16 @@ class _QrScannerPageState extends ConsumerState<QrScannerPage> {
                       decoding: _decoding,
                       picture: _picture,
                       onPick: _pickImage,
-                      onPaste: _isWindows ? _pasteImage : null,
+                      onPaste: _canPaste ? _pasteImage : null,
                       onDrop: (file) => _decode(() => _read(file)),
                     ),
             ),
             if (!_useCamera) ...[gap, _contentCard(strings)],
             const SizedBox(height: GuardianSpace.md),
             PrivacyNote(
-              _isWindows
-                  ? '${strings.qrNeverOpens} ${strings.noCameraOnWindows}'
-                  : strings.qrNeverOpens,
+              _hasCamera
+                  ? strings.qrNeverOpens
+                  : '${strings.qrNeverOpens} ${strings.noCameraHere}',
             ),
           ],
         ),
@@ -375,9 +377,7 @@ class _ImagePanelState extends State<_ImagePanel> {
         ),
       ),
     );
-    if (_hasCamera && defaultTargetPlatform != TargetPlatform.macOS) {
-      return panel;
-    }
+    if (_isPhone) return panel;
     return DropTarget(
       onDragEntered: (_) => setState(() => _dragging = true),
       onDragExited: (_) => setState(() => _dragging = false),
@@ -436,7 +436,7 @@ class _ImagePanelState extends State<_ImagePanel> {
           Padding(
             padding: const EdgeInsets.only(top: GuardianSpace.xs),
             child: Text(
-              strings.pasteQrImageHint,
+              strings.pasteQrImageHint(defaultTargetPlatform),
               textAlign: TextAlign.center,
               style: context.text.bodySmall,
             ),

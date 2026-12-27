@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,7 +48,11 @@ class AppShell extends ConsumerWidget {
           bindings: {
             for (final (index, item) in destinations.indexed)
               if (index < _digits.length)
-                SingleActivator(_digits[index], control: true): () =>
+                SingleActivator(
+                  _digits[index],
+                  control: defaultTargetPlatform != TargetPlatform.macOS,
+                  meta: defaultTargetPlatform == TargetPlatform.macOS,
+                ): () =>
                     context.go(item.path),
           },
           child: Focus(
