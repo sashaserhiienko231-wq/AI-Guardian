@@ -4,7 +4,6 @@
 
 Playwright drives only WebKit, the engine of Safari, so this speaks to Apple's own driver.
 """
-import base64
 import json
 import subprocess
 import sys
@@ -15,6 +14,7 @@ from urllib.request import Request, urlopen
 DRIVER = "http://127.0.0.1:4444"
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
 ENTER = "\ue007"
+ADDRESS = "https://paypa1-secure.com/login"
 
 
 def call(method, path, **body):
@@ -63,24 +63,31 @@ def main(server, picture, simulator=None):
             return script("return !document.getElementById('start') && "
                           f"document.body.innerHTML.includes({json.dumps(text)})")
 
-        def keep_picture():
-            with open(picture, "wb") as file:
-                file.write(base64.b64decode(call("GET", f"{session}/screenshot")))
+        def written():
+            # Flutter listens to a field a moment after the click and then puts its own
+            # text into it, so a lost address is written again.
+            fields = call("POST", f"{session}/elements", using="css selector", value="flt-semantics input")
+            if not fields:
+                return None
+            field = f"{session}/element/{fields[0][ELEMENT]}"
+            call("POST", f"{field}/click")
+            time.sleep(2)
+            call("POST", f"{field}/value", text=ADDRESS)
+            time.sleep(1)
+            return field if call("GET", f"{field}/property/value") == ADDRESS else None
 
         try:
             call("POST", f"{session}/url", url=f"{server}/#/link")
             until("The page of the links does not open", 120, lambda: shows("Сканер посилань"))
-            field = until("No field for an address", 20, lambda: call(
-                "POST", f"{session}/elements", using="css selector", value="flt-semantics input, flt-semantics textarea"))
-            element = f"{session}/element/{field[0][ELEMENT]}"
-            call("POST", f"{element}/click")
-            time.sleep(1)
-            call("POST", f"{element}/value", text="https://paypa1-secure.com/login" + ENTER)
+            field = until("The field does not keep the address", 60, written)
+            call("POST", f"{field}/value", text=ENTER)
             until("No warning about the imitated address", 30, lambda: shows("Підозріло"))
             history = json.loads(script("return JSON.parse(localStorage.getItem('flutter.history'))"))
             assert [check["target"] for check in history["scans"]] == ["paypa1-secure.com"], history
         finally:
-            keep_picture()
+            # The picture of the driver leaves out what the graphics card has drawn.
+            subprocess.run(["xcrun", "simctl", "io", simulator, "screenshot", picture] if simulator
+                           else ["screencapture", "-x", picture], check=True)
         print("Started, checked an address, and kept it in the history.")
     finally:
         if session:

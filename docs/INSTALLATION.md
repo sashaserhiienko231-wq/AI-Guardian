@@ -121,7 +121,8 @@ Apple allows no application without a signature. Until the project has a paid ac
 two ways:
 
 - **The browser version**, which everybody can use: open the [address](#browser) in Safari, press
-  **Share**, and choose **Add to Home Screen**. It then opens like an application.
+  **Share**, and choose **Add to Home Screen**. It then opens like an application. The icon keeps
+  its own data, apart from Safari, so connect the server only after opening it.
 - **From a Mac with Xcode**, only for your own device and for 7 days, see
   [Signing for iPhone, iPad, and Mac](IOS_SIGNING.md). TestFlight is described there too.
 

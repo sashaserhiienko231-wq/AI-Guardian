@@ -9,8 +9,9 @@ runs:
       run: |
         sudo xcode-select --switch "$(ls -d /Applications/Xcode_26*.app | grep -v beta | sort -V | tail -1)"
         xcodebuild -version
+    # People install what is built with this, so nobody else may exchange the version.
     - if: runner.arch == 'X64' || runner.os == 'macOS'
-      uses: subosito/flutter-action@v2
+      uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
       with:
         flutter-version: "3.41.5"
         cache: true

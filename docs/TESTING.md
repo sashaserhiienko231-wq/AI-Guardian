@@ -81,9 +81,10 @@ flutter test integration_test -d windows --dart-define=TEST_SERVER=http://127.0.
 
 The test opens the finished browser version as a person would, in Chrome, Edge, Firefox, and WebKit,
 the engine of Safari. It covers the start without errors and without other sites, a check after a
-reload, both themes, every page on a phone, a tablet, and a computer, the leak check with the real
-service, a code from a picture and from the camera (Chrome and Edge, with a film instead of a
-camera), a right and a wrong token, two people, and a page that cannot load.
+reload, a phone that is used with a finger (all but Firefox), both themes, every page on a phone, a
+tablet, and a computer, the leak check with the real service, a code from a picture and from the
+camera (Chrome and Edge, with a film instead of a camera), a right and a wrong token, two people, and
+a page that cannot load.
 
 ```powershell
 python -m pip install pytest playwright segno
@@ -115,11 +116,11 @@ tries the finished files on fresh computers:
 | macOS | macOS 15, Intel | macOS with an Apple chip and with an Intel processor | macOS 15, Intel |
 | iPhone, iPad | macOS 15, Intel | no device: unsigned | Simulators of an iPhone and an iPad |
 | Android | Windows Server 2025 | Emulators with Android 7 and 16, phone and wide screen | the same emulators |
-| Browser | Ubuntu 24.04 | Chrome, Edge, Firefox, WebKit; Safari on a Mac and in the simulator of an iPhone | the same without Safari |
+| Browser | Ubuntu 26.04 | Chrome, Edge, Firefox, WebKit; Safari on a Mac and in the simulator of an iPhone | the same without Safari |
 
 "Starts" means: the window appears, a picture of it is kept under **Artifacts**, nothing is written
-to the log as an error, and the program ends properly. Nobody but a person can say whether the
-picture looks right.
+to the log as an error, and the program ends properly. On a computer it then opens again where it was
+and as large as it was. Nobody but a person can say whether the picture looks right.
 
-The job for Linux on ARM may fail without stopping the others. A simulator, an emulator, and the computers
-of GitHub are not physical devices; the [Test Report](TEST_REPORT.md) keeps them apart.
+A simulator, an emulator, and the computers of GitHub are not physical devices; the
+[Test Report](TEST_REPORT.md) keeps them apart.

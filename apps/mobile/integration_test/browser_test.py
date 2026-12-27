@@ -69,7 +69,7 @@ def browser(request, tmp_path_factory):
                 f"--use-file-for-fake-video-capture={film}"])
         else:
             started = getattr(playwright, name).launch()
-        yield name, started
+        yield name, started, playwright.devices["iPhone 15" if name == "webkit" else "Pixel 7"]
         started.close()
 
 
@@ -77,7 +77,8 @@ class Page:
     """One person with one device."""
 
     def __init__(self, browser, **options):
-        self.name, started = browser
+        self.name, started, _ = browser
+        self.press_on = "tap" if options.get("has_touch") else "click"
         self.context = started.new_context(**{"viewport": {"width": 1366, "height": 860}, "locale": "uk-UA"} | options)
         self.page = self.context.new_page()
         self.problems, self.outside = [], set()
@@ -98,7 +99,7 @@ class Page:
         self.page.locator("#start").wait_for(state="detached", timeout=60_000)
 
     def press(self, name, **options):
-        self.page.get_by_role("button", name=name, **options).first.click()
+        getattr(self.page.get_by_role("button", name=name, **options).first, self.press_on)()
 
     def find(self, text):
         """Some texts reach a screen reader as the name of an element."""
@@ -111,7 +112,7 @@ class Page:
         """Types like a person. Flutter listens to a field a moment after the click
         and then puts its own text into it, so a lost word is typed again."""
         for _ in range(4):
-            field.click()
+            getattr(field, self.press_on)()
             self.page.wait_for_timeout(400)
             self.page.keyboard.press("ControlOrMeta+A")
             self.page.keyboard.insert_text(text)
@@ -195,6 +196,20 @@ def test_a_check_survives_a_new_start_and_belongs_to_one_browser(person):
     other.open("/history")
     other.shows("Історія загроз")
     assert other.find("paypa1-secure.com").count() == 0
+
+
+def test_a_phone_is_used_with_a_finger(person, browser):
+    if browser[0] == "firefox":
+        pytest.skip("Playwright knows no Firefox of a phone")
+    me = person(**browser[2])
+    me.open("/link")
+    me.write(me.page.get_by_role("textbox").first, "https://paypa1-secure.com/login")
+    me.press("Перевірити адресу")
+    me.shows("Підозріло")
+    me.page.get_by_role("tab", name="Історія").tap()
+    me.shows("paypa1-secure.com")
+    me.picture("phone")
+    assert me.problems == [] and me.outside == set()
 
 
 def test_both_themes(person):
