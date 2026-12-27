@@ -57,10 +57,10 @@ function Get-NewValue([string]$Name) {
             $address
         }
         "google-client-secret" {
-            $secret = Wait-Clipboard 'GOCSPX-[A-Za-z0-9_-]{20,}' `
-                "Copy a new client secret of the OAuth client at console.cloud.google.com/auth/clients."
-            if ($secret -ceq (Get-LocalSetting "GOOGLE_CLIENT_SECRET")) {
-                throw "This is the secret of the server on this computer. Create one more for the cloud."
+            $request = "Copy a new client secret of the OAuth client at console.cloud.google.com/auth/clients."
+            while (($secret = Wait-Clipboard 'GOCSPX-[A-Za-z0-9_-]{20,}' $request) -ceq
+                (Get-LocalSetting "GOOGLE_CLIENT_SECRET")) {
+                $request = "That was the secret of the server on this computer. Press Add secret there and copy the new one."
             }
             $secret
         }
