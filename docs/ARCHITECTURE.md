@@ -40,7 +40,10 @@ Neither engine opens the link. Redirects are recognised in the text only.
 
 - `app/api/v1`: endpoints; `app/services`: analysis, assistant, Gemini, Gmail, history
 - `app/services/protection.py`: real tests of every source for the panel of the application
+- `app/services/safe_browsing.py`: client of Google Safe Browsing: requests, repetition, pause
+  after a limit, answers kept as long as Google says, diagnosis
 - `app/services/threat_lists.py`: download, validation, and search of the published lists
+- `app/core/config.py`: reads the `.env` file, again after a change
 - Every row belongs to the random key of a person, see the [audit](MULTI_USER_AUDIT.md)
 - `app/core/limits.py`: body size and request limits
 - `app/ml`: training and inference

@@ -311,6 +311,41 @@ final _states = <String, Future<void> Function(WidgetTester, _Api, _Shot shot)>{
     await _tap(tester, find.text('Список блокування'));
     await shot('source_blocklist');
     await _tap(tester, find.byTooltip('Закрити'));
+    final error = {
+      'at': DateTime.now().toUtc().toIso8601String(),
+      'code': 'invalid_key',
+      'http_status': 400,
+      'reason': 'API_KEY_INVALID',
+    };
+    for (final (name, answer) in [
+      (
+        'failed',
+        FakeApi.safeBrowsing(
+          'error',
+          code: 'invalid_key',
+          http: 400,
+          reason: 'API_KEY_INVALID',
+          error: error,
+        ),
+      ),
+      (
+        'works',
+        FakeApi.safeBrowsing(
+          'connected',
+          http: 200,
+          success: DateTime.now().toUtc().toIso8601String(),
+          error: error,
+        ),
+      ),
+    ]) {
+      api.sources['safe_browsing'] = answer;
+      await _tap(tester, find.byTooltip('Перевірити знову'));
+      await shot('card_safe_browsing_$name');
+      await _tap(tester, find.text('Google Safe Browsing'));
+      await _tap(tester, find.text('Перевірити знову'));
+      await shot('source_safe_browsing_$name');
+      await _tap(tester, find.byTooltip('Закрити'));
+    }
     await goTo(tester, '/settings?part=gemini');
     await _tap(tester, find.text('Перевірити підключення Gemini API'));
     await shot('settings_gemini');

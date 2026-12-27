@@ -152,6 +152,8 @@ void main() {
       expect(find.text('Перевірено сервером'), findsOneWidget);
       expect(find.text('Низький ризик'), findsWidgets);
       expect(app.history.length, 1);
+      // The server asks Google about it too: the page says where an address goes.
+      expect(find.textContaining('запитує Google'), findsOneWidget);
     });
 
     desktopTest('a failed server check falls back to the device rules', (
@@ -201,6 +203,7 @@ void main() {
       expect(api.posts.single.$1, '/api/v1/scanner/email');
       expect(api.posts.single.$2['body'], '  Hello\nworld  ');
       expect(find.text('Низький ризик'), findsOneWidget);
+      expect(find.textContaining('запитує Google'), findsOneWidget);
     });
 
     desktopTest('QR input is checked before showing its verdict', (

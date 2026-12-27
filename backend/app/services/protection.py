@@ -6,6 +6,7 @@ so opening the application often does not send many requests.
 """
 from __future__ import annotations
 
+import logging
 import secrets
 import threading
 import time
@@ -17,12 +18,16 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.config import load_environment
 from app.core.database import SessionLocal
 from app.ml.inference import load_configured_classifier
-from app.services import gemini, gmail, security, threat_lists
+from app.services import gemini, gmail, safe_browsing, security, threat_lists
 from app.services.ai_assistant import active_provider_name
 from app.services.ai_common import AssistantError
 from app.services.rules import UrlValidationError
+
+# Of the loggers on this server only this one shows more than warnings.
+logger = logging.getLogger("uvicorn.error")
 
 FRESH_SECONDS = 300
 VERIFIED_FOR = timedelta(hours=24)
@@ -32,7 +37,7 @@ SAFE_BROWSING_TEST = "http://testsafebrowsing.appspot.com/s/phishing.html"
 SAFE_BROWSING_CLEAN = "https://www.google.com/"
 # Everything else needs a change of the settings, not only patience.
 _PASSING = {"provider_quota", "provider_rate_limited", "provider_down", "provider_unreachable", "timeout",
-            "unreachable", "limit"}
+            "unreachable", "limit", "google_down"}
 
 
 def _state(state: str, code: str = "", **details: Any) -> dict[str, Any]:
@@ -86,15 +91,16 @@ def _gemini(_: bool) -> dict[str, Any]:
 
 
 def _safe_browsing(_: bool) -> dict[str, Any]:
-    if not security.safe_browsing_configured():
-        return _state("not_configured")
+    """Connected only when Google has just recognised its own test page, and nothing else."""
+    if not safe_browsing.is_configured():
+        return _state("not_configured", **safe_browsing.facts())
     try:
-        dangerous = security.ask_safe_browsing([SAFE_BROWSING_TEST])
-        if security.ask_safe_browsing([SAFE_BROWSING_CLEAN]):
-            return _state("error", "unexpected_answer")
-    except security.SafeBrowsingError as failure:
-        return _problem(failure.code)
-    return _state("verified") if dangerous else _state("connected", "test_page_not_listed")
+        answer = safe_browsing.ask([SAFE_BROWSING_TEST, SAFE_BROWSING_CLEAN])
+    except safe_browsing.SafeBrowsingError as failure:
+        return _problem(failure.exchange.code, **safe_browsing.facts(failure.exchange))
+    hosts = {page.split("/")[0] for page in answer.pages}
+    code = "" if hosts == {"testsafebrowsing.appspot.com"} else "unexpected_answer" if hosts else "test_page_not_listed"
+    return _state("error" if code else "connected", code, **safe_browsing.facts(answer.exchange))
 
 
 def _blocklist(forced: bool) -> dict[str, Any]:
@@ -123,6 +129,18 @@ COMPONENTS = tuple(_CHECKS)
 _LOCAL = {"database", "blocklist", "ml_model", "mail"}
 _results: dict[str, tuple[float, dict[str, Any]]] = {}
 _locks = {name: threading.Lock() for name in _CHECKS}
+
+
+def follow_settings() -> None:
+    """Before every request: a key just written into ``.env`` works without a restart."""
+    try:
+        changed = load_environment()
+    except (OSError, ValueError) as error:
+        logger.warning("The settings file cannot be read: %s", type(error).__name__)
+        return
+    if changed:
+        logger.info("The settings file has changed: %s", ", ".join(sorted(changed)))
+        forget()
 
 
 def check(name: str, *, forced: bool = False) -> dict[str, Any]:

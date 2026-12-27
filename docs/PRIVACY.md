@@ -30,7 +30,8 @@ application. Passwords and the list of processes are never sent.
 The server downloads lists of phishing sites and compares addresses itself. Its operator
 decides about two outside services:
 
-- Google Safe Browsing receives the checked address when its key is set.
+- Google Safe Browsing receives checked addresses and the links of checked messages, also of
+  Gmail, when its key is set. A sign-in name, a port, and the part after `#` are not sent.
 - Gemini or OpenAI receives the conversation when it is the selected provider. On the free
   plan of Gemini, Google may use this content to improve its products.
 

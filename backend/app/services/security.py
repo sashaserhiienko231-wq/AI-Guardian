@@ -1,25 +1,17 @@
 import concurrent.futures
-import logging
 import math
-import os
 import re
 import socket
 import string
-import threading
-import time
 from ipaddress import ip_address
 from urllib.parse import SplitResult, unquote, urlsplit
 
-import httpx
-
-from app.core.config import VERSION
+from app.services import safe_browsing
 from app.services.rules import (
     RULES, Findings, UrlValidationError, build_result,
     contains_word, risk_category,
 )
 from app.services.threat_lists import check_state, is_blocklisted
-
-logger = logging.getLogger(__name__)
 
 URL_RULES = RULES["url"]
 EMAIL_RULES = RULES["email"]
@@ -27,11 +19,6 @@ QR_RULES = RULES["qr"]
 
 _DNS_TIMEOUT_SECONDS = 3.0
 _dns_pool = concurrent.futures.ThreadPoolExecutor(max_workers=16, thread_name_prefix="dns")
-
-_SAFE_BROWSING_CACHE: dict[str, tuple[float, bool]] = {}
-_SAFE_BROWSING_CACHE_SECONDS = 300
-_SAFE_BROWSING_CACHE_LIMIT = 2048
-_safe_browsing_lock = threading.Lock()
 
 _HOMOGLYPHS = str.maketrans({"0": "o", "1": "l", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b"})
 
@@ -153,87 +140,6 @@ def _belongs_to(host: str, domain: str) -> bool:
     return host == domain or host.endswith("." + domain)
 
 
-def safe_browsing_configured() -> bool:
-    return bool(os.getenv("GOOGLE_SAFE_BROWSING_API_KEY", "").strip())
-
-
-class SafeBrowsingError(Exception):
-    """Why Google gave no verdict. The code is explained by the application."""
-
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
-
-
-def ask_safe_browsing(urls: list[str]) -> bool:
-    """Whether one of up to 500 addresses is dangerous, as Google knows it now."""
-    try:
-        response = httpx.post(
-            "https://safebrowsing.googleapis.com/v4/threatMatches:find",
-            # The key travels in a header because request URLs end up in logs.
-            headers={"X-Goog-Api-Key": os.getenv("GOOGLE_SAFE_BROWSING_API_KEY", "").strip()},
-            json={
-                "client": {"clientId": "ai-guardian", "clientVersion": VERSION},
-                "threatInfo": {
-                    "threatTypes": [
-                        "MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE",
-                        "POTENTIALLY_HARMFUL_APPLICATION",
-                    ],
-                    "platformTypes": ["ANY_PLATFORM"],
-                    "threatEntryTypes": ["URL"],
-                    "threatEntries": [{"url": url} for url in urls],
-                },
-            },
-            timeout=5.0,
-        )
-    except httpx.HTTPError as exc:
-        raise SafeBrowsingError("timeout" if isinstance(exc, httpx.TimeoutException) else "unreachable") from exc
-    if response.is_success:
-        try:
-            return bool(response.json().get("matches"))
-        except (ValueError, AttributeError) as exc:
-            raise SafeBrowsingError("unexpected_answer") from exc
-    if "API_KEY_INVALID" in response.text or response.status_code == 401:
-        raise SafeBrowsingError("invalid_key")
-    if response.status_code == 403:
-        raise SafeBrowsingError("api_disabled" if "SERVICE_DISABLED" in response.text else "permission_denied")
-    if response.status_code == 429:
-        raise SafeBrowsingError("limit")
-    raise SafeBrowsingError("unreachable" if response.status_code >= 500 else "bad_request")
-
-
-def _ask_safe_browsing(urls: list[str]) -> bool | None:
-    """The same, but ``None`` without an answer, which is never a clean result."""
-    try:
-        return ask_safe_browsing(urls)
-    except SafeBrowsingError as exc:
-        logger.warning("Safe Browsing gave no answer: %s", exc.code)
-        return None
-
-
-def check_safe_browsing(url: str) -> str:
-    """Query Google Safe Browsing.
-
-    Returns ``not_configured``, ``unavailable``, ``clean`` or ``unsafe``. A failed
-    request is reported as ``unavailable`` and is never treated as a clean result.
-    """
-    if not safe_browsing_configured():
-        return "not_configured"
-    now = time.monotonic()
-    with _safe_browsing_lock:
-        cached = _SAFE_BROWSING_CACHE.get(url)
-    if cached and now - cached[0] < _SAFE_BROWSING_CACHE_SECONDS:
-        return "unsafe" if cached[1] else "clean"
-    dangerous = _ask_safe_browsing([url])
-    if dangerous is None:
-        return "unavailable"
-    with _safe_browsing_lock:
-        if len(_SAFE_BROWSING_CACHE) >= _SAFE_BROWSING_CACHE_LIMIT:
-            _SAFE_BROWSING_CACHE.pop(next(iter(_SAFE_BROWSING_CACHE)))
-        _SAFE_BROWSING_CACHE[url] = (now, dangerous)
-    return "unsafe" if dangerous else "clean"
-
-
 def add_link_reputation(links: list[str], findings: Findings) -> None:
     """Look links up in the lists of known threats without contacting their sites.
 
@@ -247,7 +153,7 @@ def add_link_reputation(links: list[str], findings: Findings) -> None:
         if is_blocklisted(host):
             findings.add("LOCAL_BLOCKLIST")
             break
-    if links and safe_browsing_configured() and _ask_safe_browsing(links[:500]):
+    if safe_browsing.any_dangerous(links[:500]):
         findings.add("SAFE_BROWSING")
 
 
@@ -434,8 +340,8 @@ def analyze_url(raw_url: str) -> dict:
             findings.add("DNS_UNRESOLVED")
     if is_blocklisted(ascii_host):
         findings.add("LOCAL_BLOCKLIST")
-    safe_browsing = check_safe_browsing(text)
-    if safe_browsing == "unsafe":
+    listed = safe_browsing.check(text)
+    if listed == "unsafe":
         findings.add("SAFE_BROWSING")
 
     # "Not listed by Google" is also true for a phishing site made an hour ago.
@@ -444,7 +350,7 @@ def analyze_url(raw_url: str) -> dict:
         "rules": "completed",
         "dns": dns,
         "blocklist": check_state(),
-        "safe_browsing": safe_browsing,
+        "safe_browsing": listed,
     }
     return result
 

@@ -143,11 +143,11 @@ class FakeApi extends ApiClient {
     for (final (name, state) in [
       ('database', 'ready'),
       ('dns', 'ready'),
-      ('safe_browsing', 'not_configured'),
       ('ml_model', 'ready'),
       ('mail', 'ready'),
     ])
       name: {'state': state, 'code': '', 'checked_at': '2025-11-20T10:00:00Z'},
+    'safe_browsing': safeBrowsing('not_configured'),
     'gemini': {
       'state': 'connected',
       'code': 'not_asked',
@@ -178,6 +178,30 @@ class FakeApi extends ApiClient {
         },
       ],
     },
+  };
+
+  /// Every field that the server sends for Google Safe Browsing.
+  static Map<String, dynamic> safeBrowsing(
+    String state, {
+    String code = '',
+    int? http,
+    String reason = '',
+    bool sent = true,
+    String? success,
+    Map<String, dynamic>? error,
+  }) => {
+    'state': state,
+    'code': code,
+    'key_loaded': state != 'not_configured',
+    'api_version': 'v5',
+    'request_sent': state != 'not_configured' && sent,
+    'http_status': http,
+    'reason': reason,
+    'answer_ms': http == null ? null : 184,
+    'last_success_at': success,
+    'last_error': error,
+    'checked_at': '2025-11-20T10:00:00Z',
+    'latency_ms': 190,
   };
 
   /// The number that the browser shows after the sign-in.

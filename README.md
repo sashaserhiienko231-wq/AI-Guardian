@@ -158,15 +158,17 @@ credentials.
 ## Gemini
 
 Paste a key from [Google AI Studio](https://aistudio.google.com/apikey) into
-`GEMINI_API_KEY` in `.env` and restart the server. **Settings**, then **Check the
+`GEMINI_API_KEY` in `.env` and save the file. **Settings**, then **Check the
 Gemini API connection** asks several real questions and shows the exact reason when
 something fails. The key never reaches the application.
 
 ## Google Safe Browsing
 
 Optional, with a free key for non-commercial use. The steps are in
-[Configuration](docs/CONFIGURATION.md#google-safe-browsing). Without the key the panel says
-"Not set up", and everything else works.
+[Configuration](docs/CONFIGURATION.md#google-safe-browsing). A new key works without a restart:
+press the round arrow on the card **Google Safe Browsing**. The card tells whether Google
+answered, how fast, and what is wrong otherwise. Without the key it says "Not configured", and
+everything else works.
 
 ## Gmail and hosting
 

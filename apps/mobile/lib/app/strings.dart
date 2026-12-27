@@ -2,7 +2,7 @@ import '../services/password_tools.dart';
 import '../services/process_scanner.dart';
 import '../services/scan_report.dart';
 import 'protection.dart';
-import 'providers.dart' show SourceState;
+import 'providers.dart' show SourceState, SourceStatus;
 
 /// Interface texts in Ukrainian and English.
 ///
@@ -292,8 +292,8 @@ class AppStrings {
       'З’ясовує, чи існує адреса сайту взагалі. Тест шукає справжню й вигадану адреси: перша має існувати, друга ні.',
     ),
     ProtectionSource.safeBrowsing => _text(
-      'An additional source: the list of dangerous pages by Google. The test asks about a harmless page that Google keeps in this list on purpose.',
-      'Додаткове джерело: список небезпечних сторінок від Google. Тест запитує про безпечну сторінку, яку Google навмисно тримає в цьому списку.',
+      'An additional source: the list of dangerous pages by Google. The server asks Google about every address that you check and about links in messages. The list is not perfect: a dangerous site may be missing, and a safe one may be listed by mistake. The test asks about a harmless page that Google keeps in this list on purpose.',
+      'Додаткове джерело: список небезпечних сторінок від Google. Сервер запитує Google про кожну адресу, яку ви перевіряєте, і про посилання з листів. Список не ідеальний: небезпечного сайту в ньому може не бути, а безпечний може потрапити туди помилково. Тест запитує про безпечну сторінку, яку Google навмисно тримає в цьому списку.',
     ),
     ProtectionSource.blocklist => _text(
       'An additional source: published lists of phishing sites. The server downloads them by itself, checks them and keeps the last good copy.',
@@ -375,6 +375,14 @@ class AppStrings {
           'The limit of requests to Google is used up for now.',
           'Ліміт запитів до Google поки вичерпано.',
         ),
+        'google_down' => _text(
+          'Google reports a failure on its side. Try again a little later.',
+          'Google повідомляє про збій на своєму боці. Спробуйте трохи пізніше.',
+        ),
+        'bad_request' || 'unexpected_answer' => _text(
+          'Google answered differently than expected, so the protection is not confirmed. Update the server. If that does not help, report the code of the error.',
+          'Google відповів не так, як очікувалося, тому захист не підтверджено. Оновіть сервер. Якщо не допоможе, повідомте код помилки.',
+        ),
         _ => noInternetOnServer,
       },
       _ => noInternetOnServer,
@@ -388,6 +396,42 @@ class AppStrings {
     'This address means this very device. If the server runs on another computer, enter the address of that computer.',
     'Ця адреса означає сам цей пристрій. Якщо сервер працює на іншому комп’ютері, вкажіть адресу того комп’ютера.',
   );
+
+  /// The answer to a press of the button, in a few words.
+  String checkResult(ProtectionSource source, SourceStatus status) =>
+      source != ProtectionSource.safeBrowsing
+      ? '${sourceName(source)}: ${sourceState(status.state)}'
+      : switch ((status.state, status.code)) {
+          (SourceState.notConfigured, _) => _text(
+            'The API key is not configured',
+            'API-ключ не налаштовано',
+          ),
+          (_, 'invalid_key' || 'permission_denied') => _text(
+            'Google API authorization error',
+            'Помилка авторизації Google API',
+          ),
+          (_, 'api_disabled') => _text(
+            'The Safe Browsing API is not enabled',
+            'Safe Browsing API не ввімкнено',
+          ),
+          (_, 'limit') => _text(
+            'The limit of requests is exceeded',
+            'Перевищено ліміт запитів',
+          ),
+          (SourceState.unavailable, _) ||
+          (_, 'unreachable' || 'timeout' || 'google_down') => _text(
+            'Google Safe Browsing is temporarily unavailable',
+            'Google Safe Browsing тимчасово недоступний',
+          ),
+          (SourceState.connected || SourceState.verified, '') => _text(
+            'Google Safe Browsing is connected',
+            'Google Safe Browsing підключено',
+          ),
+          _ => _text(
+            'Google gave an unexpected answer',
+            'Google дав неочікувану відповідь',
+          ),
+        };
 
   /// What the person has to do, step by step.
   List<String> sourceSetup(
@@ -419,8 +463,8 @@ class AppStrings {
               'У розділі Credentials створіть API key і обмежте його лише Safe Browsing API.',
             ),
             _text(
-              'Add the line GOOGLE_SAFE_BROWSING_API_KEY=your_key to the .env file of the server and restart it. Never send the key to anybody.',
-              'Додайте у файл .env сервера рядок GOOGLE_SAFE_BROWSING_API_KEY=ваш_ключ і перезапустіть його. Нікому не надсилайте ключ.',
+              'Add the line GOOGLE_SAFE_BROWSING_API_KEY=your_key to the .env file of the server, save it and press “Check again”. Never send the key to anybody.',
+              'Додайте у файл .env сервера рядок GOOGLE_SAFE_BROWSING_API_KEY=ваш_ключ, збережіть його й натисніть «Перевірити знову». Нікому не надсилайте ключ.',
             ),
           ],
           ProtectionSource.gemini => [
@@ -429,19 +473,30 @@ class AppStrings {
               'Створіть ключ на aistudio.google.com/apikey.',
             ),
             _text(
-              'Add the line GEMINI_API_KEY=your_key to the .env file of the server and restart it.',
-              'Додайте у файл .env сервера рядок GEMINI_API_KEY=ваш_ключ і перезапустіть його.',
+              'Add the line GEMINI_API_KEY=your_key to the .env file of the server, save it and press “Check again”.',
+              'Додайте у файл .env сервера рядок GEMINI_API_KEY=ваш_ключ, збережіть його й натисніть «Перевірити знову».',
             ),
           ],
           ProtectionSource.blocklist => [
             _text(
-              'The download is switched off on the server. Remove BLOCKLIST_SOURCES and BLOCKLIST_UPDATE_HOURS from its .env file and restart it.',
-              'На сервері вимкнено завантаження. Приберіть BLOCKLIST_SOURCES і BLOCKLIST_UPDATE_HOURS з його файлу .env і перезапустіть його.',
+              'The download is switched off on the server. Remove BLOCKLIST_SOURCES and BLOCKLIST_UPDATE_HOURS from its .env file, save it and press “Check again”.',
+              'На сервері вимкнено завантаження. Приберіть BLOCKLIST_SOURCES і BLOCKLIST_UPDATE_HOURS з його файлу .env, збережіть його й натисніть «Перевірити знову».',
             ),
           ],
           _ => const [],
         };
   String get checkAgain => _text('Check again', 'Перевірити знову');
+  String get setUpKey => _text('Set up the key', 'Налаштувати ключ');
+  String get serverKey => _text('Key on the server', 'Ключ на сервері');
+  String keyLoaded(bool loaded) =>
+      loaded ? _text('found', 'знайдено') : _text('not found', 'не знайдено');
+  String get apiVersion => _text('API version', 'Версія API');
+  String get requestToGoogle => _text('Request to Google', 'Запит до Google');
+  String requestSent(bool sent) =>
+      sent ? _text('sent', 'надіслано') : _text('not sent', 'не надіслано');
+  String get answerOfGoogle => _text('Answer from Google', 'Відповідь Google');
+  String get noAnswer => _text('none', 'немає');
+  String get lastError => _text('Last error', 'Остання помилка');
   String get askGemini =>
       _text('Ask 5 real questions', 'Поставити 5 справжніх запитань');
   String get additionalSource =>
@@ -618,8 +673,8 @@ class AppStrings {
     'Адреса не залишає цей пристрій. В історії зберігається лише назва сайту.',
   );
   String get linkPrivacyServer => _text(
-    'The address is sent to your server. The history keeps only the site name.',
-    'Адреса надсилається на ваш сервер. В історії зберігається лише назва сайту.',
+    'The address is sent to your server, which also asks Google about it when Safe Browsing is connected. The history keeps only the site name.',
+    'Адреса надсилається на ваш сервер. Якщо підключено Safe Browsing, він запитує Google про неї. В історії зберігається лише назва сайту.',
   );
   String get takePart =>
       _text('Take part in the check', 'Беруть участь у перевірці');
@@ -698,8 +753,8 @@ class AppStrings {
     'Повідомлення не залишає цей пристрій і не зберігається.',
   );
   String get emailPrivacyServer => _text(
-    'The message is sent to your server for the check and is not saved.',
-    'Повідомлення надсилається на ваш сервер для перевірки й не зберігається.',
+    'The message is sent to your server for the check and is not saved. When Safe Browsing is connected, the server asks Google about the links in it.',
+    'Повідомлення надсилається на ваш сервер для перевірки й не зберігається. Якщо підключено Safe Browsing, сервер запитує Google про посилання з нього.',
   );
 
   // --- Gmail ----------------------------------------------------------------------
@@ -1302,8 +1357,8 @@ class AppStrings {
   /// The reason of an AI failure by its code from the server.
   String? aiError(String code) => switch (code) {
     'not_configured' => _text(
-      'No AI key on the server. Add GEMINI_API_KEY to the .env file of the server and restart it.',
-      'На сервері немає ключа AI. Додайте GEMINI_API_KEY у файл .env сервера й перезапустіть його.',
+      'No AI key on the server. Add GEMINI_API_KEY to the .env file of the server.',
+      'На сервері немає ключа AI. Додайте GEMINI_API_KEY у файл .env сервера.',
     ),
     'invalid_key' => _text(
       'Google rejected the API key. Check it or create a new one in Google AI Studio.',
@@ -1583,9 +1638,11 @@ class AppStrings {
   String weekday(DateTime date) =>
       (uk ? _weekdaysUk : _weekdaysEn)[date.weekday - 1];
 
-  String clock(DateTime value) =>
-      '${value.hour.toString().padLeft(2, '0')}:'
-      '${value.minute.toString().padLeft(2, '0')}';
+  String clock(DateTime value, {bool seconds = false}) => [
+    value.hour,
+    value.minute,
+    if (seconds) value.second,
+  ].map((part) => part.toString().padLeft(2, '0')).join(':');
 
   /// `5 груд.`, without the time.
   String shortDate(DateTime value) =>

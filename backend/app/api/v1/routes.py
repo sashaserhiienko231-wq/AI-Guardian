@@ -18,16 +18,14 @@ from app.schemas.schemas import (
     AssistantRequest, EmailScanRequest, HistoryItem, HistoryPage, LearningProgress,
     QRScanRequest, ScanResult, UrlScanRequest,
 )
-from app.services import gemini, gmail, protection, threat_lists
+from app.services import gemini, gmail, protection, safe_browsing, threat_lists
 from app.services.ai_assistant import (
     AssistantError, OllamaAssistant, active_provider_name, diagnose_gemini, get_assistant_provider,
 )
 from app.services.history import (
     export_csv, find_scans, retention_days, save_scan, statistics,
 )
-from app.services.security import (
-    analyze_email, analyze_qr, analyze_url, safe_browsing_configured,
-)
+from app.services.security import analyze_email, analyze_qr, analyze_url
 
 ML_DISCLOSURE = "Probabilistic model output, not a confirmed threat."
 
@@ -66,7 +64,7 @@ def readiness(db: Session = Depends(get_db)):
         "ml_model": "ready" if load_configured_classifier() else "not_configured",
         "ai_local": "ready",
         "ai_provider": active_provider_name(),
-        "safe_browsing": "configured" if safe_browsing_configured() else "not_configured",
+        "safe_browsing": "configured" if safe_browsing.is_configured() else "not_configured",
         "blocklist": threat_lists.state(),
         "mail": "configured" if gmail.is_configured() else "not_configured",
     }

@@ -11,8 +11,9 @@ also delete `%APPDATA%\AI Guardian contributors\AI Guardian`.
 
 If you connect a server, the content you check and your questions are sent to that
 server and handled by its operator. The operator may enable Google Safe Browsing,
-which receives checked addresses, or OpenAI, which receives questions to the
-assistant. Google Gemini receives them when the operator has set it up.
+which receives checked addresses and the links of checked messages, or OpenAI, which
+receives questions to the assistant. Google Gemini receives them when the operator has
+set it up.
 
 People who share a server do not see each other's data. The operator of the server could.
 

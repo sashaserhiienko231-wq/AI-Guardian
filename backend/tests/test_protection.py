@@ -9,6 +9,7 @@ from app.main import _regularly
 from app.services import gemini, protection, security, threat_lists
 from app.services.security import analyze_url
 from test_gemini import KEY, Google
+from test_safe_browsing import browsing, refusal  # noqa: F401 (a fixture)
 
 
 def state(client, name: str) -> dict:
@@ -131,57 +132,22 @@ def test_an_unknown_model_is_an_error(client, google, monkeypatch):
 
 # --- Google Safe Browsing -----------------------------------------------------------
 
-class SafeBrowsing:
-    """Knows one dangerous page, like the real list knows its test page."""
-
-    def __init__(self) -> None:
-        self.dangerous = {protection.SAFE_BROWSING_TEST}
-        self.failure = None
-        self.asked = []
-
-    def __call__(self, url, *, headers, json, timeout):
-        assert headers["X-Goog-Api-Key"] == "sb-key" and "sb-key" not in url
-        self.asked.append(json)
-        if isinstance(self.failure, Exception):
-            raise self.failure
-        status, payload = self.failure or (200, {})
-        if not self.failure:
-            urls = [item["url"] for item in json["threatInfo"]["threatEntries"]]
-            matches = [{"threatType": "SOCIAL_ENGINEERING", "threat": {"url": item}}
-                       for item in urls if item in self.dangerous]
-            payload = {"matches": matches} if matches else {}
-        return httpx.Response(status, json=payload, request=httpx.Request("POST", url))
-
-
-@pytest.fixture
-def browsing(monkeypatch):
-    fake = SafeBrowsing()
-    monkeypatch.setenv("GOOGLE_SAFE_BROWSING_API_KEY", "sb-key")
-    monkeypatch.setattr(security.httpx, "post", fake)
-    return fake
-
-
-def test_safe_browsing_is_verified_by_both_answers(client, browsing):
-    assert state(client, "safe_browsing")["state"] == "verified"
-    assert len(browsing.asked) == 2, "a dangerous page and a harmless one"
-
-
-def test_safe_browsing_that_finds_nothing_is_not_verified(client, browsing):
+def test_safe_browsing_that_misses_its_own_test_page_is_an_error(client, browsing):
     browsing.dangerous = set()
     result = state(client, "safe_browsing")
-    assert (result["state"], result["code"]) == ("connected", "test_page_not_listed")
-    browsing.dangerous = {protection.SAFE_BROWSING_TEST, protection.SAFE_BROWSING_CLEAN}
-    assert recheck(client, "safe_browsing")["state"] == "error", "everything is dangerous: a broken answer"
+    assert (result["state"], result["code"]) == ("error", "test_page_not_listed")
+    browsing.dangerous = {"testsafebrowsing.appspot.com/s/phishing.html", "www.google.com/"}
+    assert recheck(client, "safe_browsing")["code"] == "unexpected_answer", "everything is dangerous: a broken answer"
 
 
 @pytest.mark.parametrize(("failure", "shown", "code"), [
-    # The real answer of Google to a wrong key, 26 December 2026.
-    ((400, {"error": {"code": 400, "status": "INVALID_ARGUMENT",
-                      "details": [{"reason": "API_KEY_INVALID"}]}}), "error", "invalid_key"),
-    ((403, {"error": {"details": [{"reason": "SERVICE_DISABLED"}]}}), "error", "api_disabled"),
-    ((403, {"error": {"status": "PERMISSION_DENIED"}}), "error", "permission_denied"),
-    ((429, {}), "unavailable", "limit"), ((500, {}), "unavailable", "unreachable"),
-    (httpx.ConnectError("offline"), "unavailable", "unreachable"),
+    (refusal(400, "INVALID_ARGUMENT", "API_KEY_INVALID"), "error", "invalid_key"),
+    (refusal(401, "UNAUTHENTICATED"), "error", "invalid_key"),
+    (refusal(403, "PERMISSION_DENIED", "SERVICE_DISABLED"), "error", "api_disabled"),
+    (refusal(403, "PERMISSION_DENIED", "API_KEY_SERVICE_BLOCKED"), "error", "permission_denied"),
+    (refusal(400, "INVALID_ARGUMENT"), "error", "bad_request"), ((404, None), "error", "bad_request"),
+    ((200, {}), "error", "unexpected_answer"), (refusal(429, "RESOURCE_EXHAUSTED"), "unavailable", "limit"),
+    ((500, {}), "unavailable", "google_down"), (httpx.ConnectError("offline"), "unavailable", "unreachable"),
     (httpx.ReadTimeout("slow"), "unavailable", "timeout"),
 ])
 def test_safe_browsing_failures_have_their_own_state(client, browsing, failure, shown, code):
