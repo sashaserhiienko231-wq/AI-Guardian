@@ -48,6 +48,27 @@ and `web` hold only what a system demands; everything else is in `lib`.
 | Mail check in the background | `mail_notifier.dart`: WorkManager on Android, BGTaskScheduler on iOS; elsewhere while open |
 | One window | Windows and Linux show the open window; macOS and phones do it themselves |
 
+### Packages and systems
+
+Read from the packages in `pubspec.lock`. These have a part for all six systems:
+`flutter_local_notifications`, `flutter_secure_storage`, `image_picker`, `shared_preferences`, and
+`url_launcher`. The others are plain Dart and run everywhere, except four:
+
+| Package | Missing on | There the application |
+| --- | --- | --- |
+| `mobile_scanner`, the camera | Windows, Linux | Reads the code from a picture with `zxing2`, plain Dart |
+| `workmanager`, checks in the background | Windows, Linux; not used on macOS and in browsers | Checks the mail while it is open |
+| `path_provider`, the own folder | Browsers | Keeps the history in the storage of the browser |
+| `desktop_drop`, dragging a picture | iPhone, iPad | Opens the photos |
+
+- No package for a camera, files, or a database is needed besides them: `mobile_scanner` opens the
+  camera, `image_picker` opens the file dialog of a computer, the history is one JSON file, and only
+  the server has a database.
+- The sign-in at Google runs in the browser of the person and on the server, so no system needs a
+  package for it.
+- Linux needs GTK 3 and libsecret from the system; the DEB and RPM packages name them. macOS and iOS
+  take everything with them, fixed in `Podfile.lock`.
+
 ## In a browser
 
 The server hands out the application itself (`app/core/browser_app.py`), so the page and the API
