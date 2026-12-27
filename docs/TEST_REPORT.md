@@ -88,14 +88,36 @@ The released Windows program, two separate copies with empty data, as on two new
 - **Delete my data**: the program said that the data is deleted and disconnected itself; the other
   copy with the same personal key had an empty history afterwards
 
-The released Android program on a virtual phone with Android 16: it divided an invitation into the
-address and the token and reached the server over HTTPS. The token was an invented one, so the
-server refused it, and the program said exactly that. The address was still there after a restart,
-and a forged address of PayPal was recognised without the server: critical risk.
+The released Android program, the file above, on a virtual phone with Android 16:
 
-The run on the virtual phone, the start without an installation, and the two copies used builds of
-the same day from before the last small change of the address field and its messages. Repeated with
-the final builds: the start, the pasted message, the refused token, and the explained wait.
+- a pasted invitation was divided into the address and the token. The token was an invented one:
+  the server refused it over HTTPS, and the program said exactly that
+- with the access of a test person 6 of 7 sources worked, the seventh was Gmail. Critical risk for
+  Google's test page and for a forged message, high risk for a forged address of PayPal
+- a lesson with its test was stored, the history came from the server, and Gemini answered in
+  Ukrainian after 24 seconds
+- connected again within 3 seconds after a restart
+- without the internet the rules of the phone still warned of the forged address, and the result
+  said that the server had taken no part. After that the next check used the server again
+- **Delete my data** left no row in the tables of the server
+
+For this run the program had an invented token, and a small program on the test computer exchanged
+it for the real one on the way to the server.
+
+The start without an installation and the two copies used builds of the same day from before the
+last small change of the address field and its messages. Repeated with the final build: the start,
+the pasted message, the refused token, and the explained wait.
+
+A failure of the database, tried with a separate copy of the published server in the cloud. The
+copy had a PostgreSQL 18 of its own, which was stopped and started:
+
+| Moment | Result |
+| --- | --- |
+| The server starts, the database is away | Started. Links were checked, also by Google Safe Browsing. Everything that needs the database answered 503 `database_unavailable` within 0.4 seconds |
+| The database appears | Found by the server itself, tables created |
+| The database fails during the work | Links and questions to Gemini were answered as before, the rest said again that the database is away. Deleting did not pretend to have worked |
+| The database is back | The server went on by itself. The history and the lesson from before the failure were still there |
+| Log of the copy | No token and no key |
 
 All data of these checks was deleted afterwards; the tables of the server were empty.
 
@@ -106,6 +128,24 @@ These checks found mistakes, which are corrected:
   was not recognised or gave a wrong token
 - the settings called a server unavailable that had only refused the token
 - in some consoles the script put an invisible mark in front of a stored secret
+
+Found on 27 December and not corrected yet:
+
+- when the connection breaks while `cloud_people.ps1` shuts somebody out, the server still accepts
+  this person, but the next call of the script says that there is no such person. An invitation
+  that was interrupted in the same way is copied, although the server does not know it. The same
+  happens after a new version of the server that did not start: the script does not notice it
+- a check of the mailbox may last longer than the 2 minutes that Cloud Run allows, when Gemini
+  explains three messages and is slower than today (22 to 25 seconds for each). Then the result can
+  be lost, and the program checks again
+- when the connection is lost, the overview and the labels of the link page show the sources as
+  working until the next regular test, in the cloud for up to 30 minutes. The result of a check
+  itself says that the server took no part
+- a new empty database that appears after the start of the server has no tables for some seconds:
+  requests get HTTP 500 instead of 503. When the tables cannot be created at all, `/ready` still
+  says that the database is ready, and the log does not name the reason
+- the data of a person who was shut out stays: the history for up to a year, the record of the
+  mailbox for 90 days. The instructions do not say so
 
 ## Speed and size of the new design
 
@@ -175,7 +215,7 @@ Google; it was tested with a prepared answer only.
 | Service | Result |
 | --- | --- |
 | Have I Been Pwned | `password123` was found 2,266,677 times, `Google2024!` 451 times. An invented phrase was not found |
-| Gmail | A real mailbox was connected read-only from the Windows application. The first checks showed false alarms on confirmed mail; the rules were corrected with tests and the same messages have no signs any more |
+| Gmail | A real mailbox was connected read-only from the Windows application. The first checks showed false alarms on confirmed mail; the rules were corrected with tests and the same messages have no signs any more. After an interruption on 27 December the server read the 4 messages of that time by itself |
 
 ## Checked by hand in the release builds
 
@@ -229,13 +269,12 @@ about 246 MB.
 - The sign-in of a second real Google account. The separation of two people was tested with a
   stand-in for Google
 - A used-up limit at Google Safe Browsing with the real service
-- A real mailbox: a new message found by a repeated check, and disconnecting
+- Disconnecting a real mailbox
 - A second real laptop. Two separate copies of the program on one computer were used instead
 - The sign-in of a real Gmail account through the server in the cloud. The mailbox of the author
   was connected to the server on this computer
-- The Android program with a valid token in the cloud. The code is the same as on Windows
-- A failure of the database in the cloud. It was tested on this computer: the checks of links go on,
-  and the application says that the database does not answer
+- A valid token sent straight from an Android phone to the cloud, without the program in between
+- A failure of Neon itself. The database of the test was one beside the server
 - Announcements of Gmail through Pub/Sub
 - Docker: not installed on this computer
 - A physical Android phone, a real camera, ARM processors, and Android versions older than 16
