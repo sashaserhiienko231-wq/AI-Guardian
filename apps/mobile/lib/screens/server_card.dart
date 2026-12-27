@@ -2,8 +2,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../app/design_system.dart';
+import '../app/mail.dart';
 import '../app/providers.dart';
 import '../app/strings.dart';
 import '../services/api_client.dart';
@@ -33,6 +35,20 @@ class _ServerCardState extends ConsumerState<ServerCard> {
   String? _addressError;
   String? _keyError;
   ({String text, bool success})? _outcome;
+
+  @override
+  void initState() {
+    super.initState();
+    _address.addListener(_takeInvitation);
+  }
+
+  /// Divides a pasted invitation at once, so that the token is not left visible.
+  void _takeInvitation() {
+    final invitation = ServerSettings.invitation(_address.text);
+    if (invitation == null) return;
+    _token.text = invitation.token;
+    _address.text = invitation.url;
+  }
 
   @override
   void dispose() {
@@ -101,15 +117,64 @@ class _ServerCardState extends ConsumerState<ServerCard> {
     });
   }
 
-  Future<void> _disconnect() async {
-    await ref.read(serverProvider.notifier).save(const ServerSettings());
+  Future<void> _copyKey() async {
+    await ref.read(passwordClipboardProvider).copy(_key.text);
     if (!mounted) return;
-    _address.clear();
-    _token.clear();
+    showNotice(context, widget.strings.personalKeyCopied, icon: AppIcons.check);
+  }
+
+  Future<void> _deleteData() async {
+    final strings = widget.strings;
+    if (!await confirmAction(
+          context,
+          title: strings.deleteServerData,
+          content: Text(strings.deleteServerDataText),
+          confirmLabel: strings.deleteServerData,
+          cancelLabel: strings.cancel,
+          icon: AppIcons.trash2,
+        ) ||
+        !mounted) {
+      return;
+    }
     setState(() {
-      _addressError = null;
+      _busy = true;
       _outcome = null;
     });
+    final server = ref.read(serverProvider.notifier);
+    ({String text, bool success}) outcome;
+    try {
+      final answer = await ref.read(apiProvider).delete('/api/v1/me');
+      // Also when the person has left this page: it was promised.
+      await server.save(const ServerSettings());
+      if (!mounted) return;
+      _clearFields();
+      outcome = (
+        text: [
+          strings.serverDataDeleted,
+          if (answer case {'revoked': false}) strings.gmailDisconnectedHere,
+        ].join(' '),
+        success: true,
+      );
+    } on DioException catch (error) {
+      outcome = (text: friendlyApiError(error, strings), success: false);
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _outcome = outcome;
+    });
+  }
+
+  Future<void> _disconnect() async {
+    await ref.read(serverProvider.notifier).save(const ServerSettings());
+    if (mounted) setState(_clearFields);
+  }
+
+  void _clearFields() {
+    _address.clear();
+    _token.clear();
+    _addressError = null;
+    _outcome = null;
   }
 
   @override
@@ -117,12 +182,17 @@ class _ServerCardState extends ConsumerState<ServerCard> {
     final strings = widget.strings;
     final configured = ref.watch(serverProvider).isConfigured;
     final outcome = _outcome;
+    final withoutMail =
+        configured && ref.watch(mailProvider).status?.connected == false;
     return SettingsSection(
       title: strings.server,
       icon: AppIcons.server,
       subtitle: strings.serverText,
       children: [
-        if (configured) _ConnectionStatus(strings: strings),
+        if (configured)
+          _ConnectionStatus(strings: strings)
+        else
+          ExplainedLine(icon: AppIcons.serverOff, title: strings.serverMissing),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -179,8 +249,7 @@ class _ServerCardState extends ConsumerState<ServerCard> {
                 trailing: AppIconButton(
                   icon: AppIcons.copy,
                   tooltip: strings.copy,
-                  onPressed: () =>
-                      copyText(context, _key.text, strings.personalKeyCopied),
+                  onPressed: _copyKey,
                 ),
               ),
             ],
@@ -199,12 +268,19 @@ class _ServerCardState extends ConsumerState<ServerCard> {
                   busy: _busy,
                   onPressed: _save,
                 ),
-                if (configured)
+                if (configured) ...[
                   SecondaryButton(
                     label: strings.disconnectServer,
                     icon: AppIcons.unplug,
                     onPressed: _busy ? null : _disconnect,
                   ),
+                  SecondaryButton(
+                    label: strings.deleteServerData,
+                    icon: AppIcons.trash2,
+                    tone: Tone.danger,
+                    onPressed: _busy ? null : _deleteData,
+                  ),
+                ],
               ],
             ),
             if (outcome != null) ...[
@@ -217,6 +293,13 @@ class _ServerCardState extends ConsumerState<ServerCard> {
                       : AppIcons.circleAlert,
                   tone: outcome.success ? Tone.success : Tone.danger,
                   message: outcome.text,
+                  action: outcome.success && withoutMail
+                      ? SecondaryButton(
+                          icon: AppIcons.logIn,
+                          label: strings.connectGmail,
+                          onPressed: () => context.go('/email'),
+                        )
+                      : null,
                 ),
               ),
             ],

@@ -12,7 +12,8 @@ _workspace = Path(tempfile.mkdtemp(prefix="ai-guardian-tests-"))
 os.environ["AI_GUARDIAN_SKIP_DOTENV"] = "1"
 # No test downloads the real lists of dangerous domains.
 os.environ["BLOCKLIST_UPDATE_HOURS"] = "0"
-os.environ["DATABASE_URL"] = f"sqlite:///{(_workspace / 'test.db').as_posix()}"
+# An empty PostgreSQL database for the tests: GitHub also uses the kind of the server in the cloud.
+os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL") or f"sqlite:///{(_workspace / 'test.db').as_posix()}"
 for _name in (
     "AI_PROVIDER", "API_AUTH_TOKEN", "API_PRODUCTION", "API_RATE_LIMIT_PER_MINUTE",
     "AI_RATE_LIMIT_PER_MINUTE", "GEMINI_API_KEY", "GEMINI_MODEL", "GOOGLE_SAFE_BROWSING_API_KEY",

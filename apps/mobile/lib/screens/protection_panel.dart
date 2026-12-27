@@ -786,48 +786,63 @@ class _SetupStep extends StatelessWidget {
   );
 }
 
-/// Everybody connects an own mailbox, so the first screen offers it once.
-class GmailInvitation extends ConsumerStatefulWidget {
-  const GmailInvitation({super.key, required this.strings});
+/// What is missing for the whole protection: first a server, then the own
+/// mailbox. The first screen offers each of them until it is declined.
+class NextStep extends ConsumerStatefulWidget {
+  const NextStep({super.key, required this.strings});
 
   final AppStrings strings;
 
   @override
-  ConsumerState<GmailInvitation> createState() => _GmailInvitationState();
+  ConsumerState<NextStep> createState() => _NextStepState();
 }
 
-class _GmailInvitationState extends ConsumerState<GmailInvitation> {
-  static const _key = 'gmail_invitation_closed';
-
+class _NextStepState extends ConsumerState<NextStep> {
   @override
   Widget build(BuildContext context) {
     final strings = widget.strings;
     final preferences = ref.watch(sharedPreferencesProvider);
     final status = ref.watch(mailProvider).status;
-    final waiting =
-        !ref.watch(serverProvider).isConfigured ||
-        (status != null && !status.connected);
-    if (!waiting || (preferences.getBool(_key) ?? false)) {
+    final server = ref.watch(serverProvider).isConfigured;
+    final (closed, icon, title, text, button, page) = server
+        ? (
+            'gmail_invitation_closed',
+            AppIcons.mailCheck,
+            strings.ownGmailTitle,
+            strings.ownGmailText,
+            strings.connectGmail,
+            '/email',
+          )
+        : (
+            'server_invitation_closed',
+            AppIcons.server,
+            strings.fullProtection,
+            strings.connectServerText,
+            strings.connectServer,
+            '/settings?part=server',
+          );
+    final done = server && (status == null || status.connected);
+    if (done || (preferences.getBool(closed) ?? false)) {
       return const SizedBox.shrink();
     }
     return Padding(
       padding: const EdgeInsets.only(bottom: GuardianSpace.lg),
       child: NotificationCard(
-        icon: AppIcons.mailCheck,
-        title: strings.ownGmailTitle,
-        message: strings.ownGmailText,
+        icon: icon,
+        title: title,
+        message: text,
         action: Wrap(
           spacing: GuardianSpace.sm,
           runSpacing: GuardianSpace.xs,
           children: [
             SecondaryButton(
-              onPressed: () => context.go('/email'),
+              onPressed: () => context.go(page),
               icon: AppIcons.logIn,
-              label: strings.connectGmail,
+              label: button,
             ),
             TextButton(
               onPressed: () async {
-                await preferences.setBool(_key, true);
+                await preferences.setBool(closed, true);
                 if (mounted) setState(() {});
               },
               child: Text(strings.notNow),

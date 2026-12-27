@@ -98,7 +98,8 @@ license does not license the AI Guardian application itself.
 - Plain HTTP is accepted only for a server on this computer or in a local network
 - The server refuses private, loopback, and reserved destinations and never opens
   the links it checks
-- With `API_AUTH_TOKEN` set, every endpoint except the health checks needs the token
+- With `API_AUTH_TOKEN` set, every endpoint except the health checks needs a token, and every
+  person can have an own one
 - Body size, request, and assistant limits are enforced
 
 Read [Security](docs/SECURITY.md), [Privacy](docs/PRIVACY.md), and
@@ -173,9 +174,13 @@ everything else works.
 ## Gmail and hosting
 
 [Gmail setup](docs/GMAIL_SETUP.md) explains the registration at Google.
-[Hosting](docs/HOSTING.md) compares free services and publishes the server on Google
-Cloud Run with [cloudrun.yaml](cloudrun.yaml). To share the application with friends, read
-[What a friend needs](docs/MULTI_USER_AUDIT.md#what-a-friend-needs).
+[Hosting](docs/HOSTING.md) compares free services.
+
+[The server in the cloud](docs/CLOUD_DEPLOYMENT.md) runs on Google Cloud Run with a PostgreSQL
+database at Neon, so other laptops and phones can use it from anywhere. The document explains how
+to invite somebody, publish a new version, renew the secrets, limit the costs, and remove
+everything. The scripts are `scripts\cloud_setup.ps1`, `scripts\deploy_cloud_run.ps1`, and
+`scripts\cloud_people.ps1`.
 
 ## Ollama
 
@@ -223,6 +228,7 @@ docs/                     Project documentation
 scripts/                  Setup and build scripts
 docker-compose.yml        Backend and PostgreSQL services
 cloudrun.yaml             Backend on Google Cloud Run
+cloudbuild.yaml           Its image, built by Google
 Dockerfile                Backend container
 .github/workflows/ci.yml  Automated checks
 ```
@@ -237,6 +243,7 @@ Dockerfile                Backend container
 - [Build Guide](docs/BUILD_GUIDE.md)
 - [Build Status](docs/BUILD_STATUS.md)
 - [Changelog](docs/CHANGELOG.md)
+- [Cloud Deployment](docs/CLOUD_DEPLOYMENT.md)
 - [Competition Presentation](docs/COMPETITION_PRESENTATION.md)
 - [Configuration](docs/CONFIGURATION.md)
 - [Contributing](docs/CONTRIBUTING.md)
@@ -246,6 +253,7 @@ Dockerfile                Backend container
 - [Design System](docs/DESIGN_SYSTEM.md)
 - [Final Acceptance Report](docs/FINAL_ACCEPTANCE_REPORT.md)
 - [Gmail Setup](docs/GMAIL_SETUP.md)
+- [Google Sign-in for Everybody](docs/GOOGLE_PRODUCTION.md)
 - [Hosting](docs/HOSTING.md)
 - [Implementation Gap Report](docs/IMPLEMENTATION_GAP_REPORT.md)
 - [Installation](docs/INSTALLATION.md)

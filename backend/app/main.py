@@ -65,6 +65,7 @@ def _open_database() -> None:
     init_database()
     with SessionLocal() as db:
         delete_expired(db)
+        gmail.tidy(db)  # A server that sleeps between requests has no other time for it.
 
 
 async def _until_the_database_opens() -> None:

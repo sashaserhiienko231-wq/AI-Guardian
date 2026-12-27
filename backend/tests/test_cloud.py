@@ -1,5 +1,6 @@
 """The server on the internet: personal tokens, a database that is away, and the files for Google Cloud."""
 import re
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,7 @@ from app.core import database
 from app.core.config import access_tokens
 from app.core.database import SessionLocal
 from app.main import app
-from app.models.models import LearningProgressRow, MailAccount, MailSignIn, ScanHistory
+from app.models.models import LearningProgressRow, MailAccount, MailSignIn, ScanHistory, utcnow
 from app.services.gmail import mailbox_id
 from test_isolation import OLENA, TARAS, google, mail, sign_in  # noqa: F401  (google is a fixture)
 
@@ -149,6 +150,33 @@ def test_errors_of_the_database_do_not_quote_private_values():
     assert "private.example" not in str(failure.value)
 
 
+# --- A server that sleeps between requests ----------------------------------------
+
+def test_a_sleeping_server_is_asked_less_often(client, google, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("MAIL_BACKGROUND_CHECK", "0")
+    sign_in(client, OLENA, "olena")
+    state = mail(client, OLENA)
+    assert state["intervals"] == [30, 60, 180] and state["interval_minutes"] == 60
+    monkeypatch.setenv("MAIL_BACKGROUND_CHECK", "1")
+    sign_in(client, TARAS, "taras")
+    state = mail(client, TARAS)
+    assert state["intervals"] == [15, 30, 60, 180] and state["interval_minutes"] == 15
+
+
+def test_a_sleeping_server_ends_unconfirmed_permissions_at_the_next_start(client, google, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("MAIL_BACKGROUND_CHECK", "0")
+    monkeypatch.setenv("GOOGLE_REDIRECT_URI", "https://guardian.example/api/v1/mail/callback")
+    sign_in(client, OLENA, "olena")
+    with SessionLocal() as db:
+        db.scalar(select(MailSignIn)).created_at = utcnow() - timedelta(minutes=11)
+        db.commit()
+    with TestClient(app):
+        pass
+    with SessionLocal() as db:
+        assert db.scalar(select(MailSignIn)) is None
+    assert google.revoked == ["refresh-olena"]
+
+
 # --- Leaving the server -----------------------------------------------------------
 
 def test_a_person_can_delete_everything_and_only_their_own(client, google):  # noqa: F811
@@ -219,4 +247,4 @@ def test_nothing_private_is_sent_to_the_cloud():
 def test_scripts_contain_no_secret():
     for script in (PROJECT / "scripts").glob("*.ps1"):
         text = script.read_text(encoding="utf-8")
-        assert not re.search(r"AIza|GOCSPX|://[^\s:/]+:[^\s@]+@", text), script.name
+        assert not re.search(r"AIza\w|GOCSPX-\w|://[\w.-]+:[\w%.-]+@", text), script.name

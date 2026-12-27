@@ -25,9 +25,16 @@ and the providers. In short:
 - Gmail: follow [Gmail setup](GMAIL_SETUP.md).
 - Google Safe Browsing: create a key, put it into `GOOGLE_SAFE_BROWSING_API_KEY`, and press the
   round arrow on its card, see [Configuration](CONFIGURATION.md#google-safe-browsing).
-- Friends: every person connects their own Gmail, see
-  [What a friend needs](MULTI_USER_AUDIT.md#what-a-friend-needs).
-- A server on the internet: compare the services in [Hosting](HOSTING.md).
+
+## The server in the cloud
+
+It works while your computer is off, for all your devices and for friends.
+[The server in the cloud](CLOUD_DEPLOYMENT.md) explains everything; the usual commands are:
+
+```powershell
+scripts\cloud_people.ps1 -Invite olena
+scripts\deploy_cloud_run.ps1
+```
 
 ## Tests
 

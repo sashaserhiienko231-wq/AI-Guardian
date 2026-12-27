@@ -24,7 +24,13 @@
   server every 6 hours. The list was always empty before.
 - Several people can use one server: each connects an own Gmail and sees only own checks,
   lessons, and mail. The personal key can be copied to a second own device.
-- Hosting on Google Cloud Run: `cloudrun.yaml` and a comparison of free services.
+- The server can run in the cloud, on Google Cloud Run with a PostgreSQL database at Neon. Scripts
+  prepare it, publish a new version after its tests, and return to the former one when a check
+  fails.
+- An invitation connects another laptop: one line with the address and an own token, which can be
+  taken back without disturbing anybody else.
+- The overview leads through the first start: first the server, then the own Gmail.
+- "Delete my data" removes everything of a person from the server.
 - Overview: charts of the checks, found threats, risk levels, and kinds of threats for 7, 30,
   or 90 days, compared with the period before. They use saved checks only.
 - Notifications about dangerous messages and broken protection sources, until they are read.
@@ -61,6 +67,9 @@
 - `scripts/start_backend.ps1` failed while an older server was running, which then went on with
   the old settings. The script now replaces it.
 - A link that cannot be checked no longer hides a dangerous one next to it from Google.
+- One message with a forged subject or sender stopped the check of the whole mailbox.
+- While the database is away, checks are still answered, and everything else says so. The server
+  starts without it and opens it later.
 
 ### Security
 

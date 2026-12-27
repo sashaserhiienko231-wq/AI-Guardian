@@ -15,7 +15,9 @@ which receives checked addresses and the links of checked messages, or OpenAI, w
 receives questions to the assistant. Google Gemini receives them when the operator has
 set it up.
 
-People who share a server do not see each other's data. The operator of the server could.
+People who share a server do not see each other's data. The operator of the server could, and so
+could the services where it is hosted. "Delete my data" in the settings removes everything of yours
+from the server at any time.
 
 If you connect Gmail, your server reads new messages and keeps only the sender, the
 subject, the domains of links, and the signs of fraud of suspicious ones. It cannot

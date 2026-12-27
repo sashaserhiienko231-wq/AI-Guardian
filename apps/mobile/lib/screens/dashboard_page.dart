@@ -142,7 +142,7 @@ class _DashboardBody extends ConsumerWidget {
           child: _SecurityOverview(data: data, strings: strings),
         ),
         _gap,
-        GmailInvitation(strings: strings),
+        NextStep(strings: strings),
         Reveal(order: 1, child: ProtectionPanel(strings: strings)),
         _gap,
         if (!empty) ...[

@@ -683,7 +683,8 @@ void main() {
         (tester) async {
           await (await TestApp.create()).pump(tester, size: size);
           await goTo(tester, '/settings');
-          Rect server() => tester.getRect(find.text('Адреса сервера'));
+          Rect server() =>
+              tester.getRect(find.textContaining('Сервер не підключено'));
           expect(server().top, greaterThan(size.height * 0.5));
           await goTo(tester, '/settings?part=server');
           await tester.pumpAndSettle();

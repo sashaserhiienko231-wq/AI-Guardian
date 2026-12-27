@@ -26,6 +26,12 @@ class _SlowApi extends FakeApi {
   }
 }
 
+/// A server on the internet that sleeps between requests.
+class _DistantApi extends FakeApi {
+  @override
+  bool get isNear => false;
+}
+
 void main() {
   late FakeApi api;
   setUp(() => api = FakeApi());
@@ -105,6 +111,21 @@ void main() {
     await tester.pumpAndSettle();
     expectState(ProtectionSource.server, 'Підключено');
     expectState(ProtectionSource.dns, 'Готово');
+  });
+
+  desktopTest('a distant server is not woken every few minutes', (
+    tester,
+  ) async {
+    api = _DistantApi();
+    await start(tester);
+    int asked() => api.reads.where((path) => path.endsWith('/session')).length;
+    final before = asked();
+    await tester.pump(const Duration(minutes: 29));
+    await tester.pumpAndSettle();
+    expect(asked(), before);
+    await tester.pump(const Duration(minutes: 2));
+    await tester.pumpAndSettle();
+    expect(asked(), before + 1);
   });
 
   for (final (status, label, reason) in const [
@@ -560,6 +581,75 @@ void main() {
     ]) {
       expect(ServerSettings(url: url).isThisDevice, expected, reason: url);
     }
+  });
+
+  desktopTest('an invitation fills in the address and the token', (
+    tester,
+  ) async {
+    final app = await start(tester);
+    await open(tester, 'Налаштування');
+    TextField field(String key) =>
+        tester.widget<TextField>(find.byKey(Key(key)));
+    await tester.enterText(
+      find.byKey(const Key('server-address')),
+      'aiguardian://guardian.example.com/#${'t' * 43}',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      field('server-address').controller!.text,
+      'https://guardian.example.com',
+      reason: 'the token is not left visible',
+    );
+    expect(field('server-token').controller!.text, 't' * 43);
+    expect(field('server-token').obscureText, isTrue);
+
+    await tapVisible(tester, find.text('Зберегти й перевірити'));
+    expect(find.text('Сервер прийняв підключення.'), findsOneWidget);
+    expect(app.secrets.token, 't' * 43);
+    expect(
+      app.preferences.getString('server_url'),
+      'https://guardian.example.com',
+    );
+    // The next step is offered where the person is.
+    await tapVisible(
+      tester,
+      find.descendant(
+        of: find.byType(NotificationCard),
+        matching: find.text('Підключити Gmail'),
+      ),
+    );
+    expect(find.text('Захист Gmail'), findsOneWidget);
+  });
+
+  desktopTest('a person can delete everything of theirs from the server', (
+    tester,
+  ) async {
+    final app = await start(tester);
+    await open(tester, 'Налаштування');
+    Future<void> delete() async {
+      await tapVisible(tester, find.text('Видалити мої дані'));
+      expect(find.textContaining('прогрес навчання'), findsOneWidget);
+      await tester.tap(find.text('Видалити мої дані').last);
+      await tester.pumpAndSettle();
+    }
+
+    api.failure = (path) => path.endsWith('/me') ? apiFailure(path) : null;
+    await delete();
+    expect(find.textContaining('Немає зв’язку'), findsOneWidget);
+    expect(find.text('Від’єднати'), findsOneWidget, reason: 'still connected');
+
+    api
+      ..failure = null
+      ..deletion = {'revoked': false};
+    await delete();
+    expect(api.deleted, ['/api/v1/me']);
+    expect(
+      find.textContaining('Ваші дані на сервері видалено'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('myaccount.google.com'), findsOneWidget);
+    expect(app.preferences.getString('server_url'), '');
+    expect(find.text('Від’єднати'), findsNothing);
   });
 
   desktopTest('the personal key can be taken to the second device', (

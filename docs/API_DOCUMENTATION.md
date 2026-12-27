@@ -14,7 +14,8 @@ with 422 without it. Checks work without it, but are not stored.
 
 - `GET /health`, `GET /api/v1/health`
 - `GET /ready`, `GET /api/v1/ready`: state of the database, the model, and the
-  providers; 503 when the service cannot work
+  providers; 503 when the service cannot work. Without the token, a good answer about the
+  database can be 30 minutes old, so that strangers cannot keep it awake
 
 ## Checks
 
@@ -73,6 +74,12 @@ The codes are `invalid_key`, `permission_denied`, `api_disabled`, `limit`, `goog
 `level` is `low`, `elevated`, `high`, or `unknown`; `period` is `day`, `week`, or
 `month`; `sort` is `newest`, `oldest`, `risk_high`, or `risk_low`.
 
+## Own data
+
+- `DELETE /api/v1/me`: deletes everything that belongs to the `X-Mailbox-Key`: history, lessons,
+  sign-ins, and the mailbox with its results. `revoked` tells whether Google confirmed the end of
+  the permission; it is `null` when no mailbox was connected
+
 ## Assistant, lessons, settings
 
 - `POST /api/v1/assistant/chat` with `{"message", "language", "history"}`
@@ -108,7 +115,7 @@ Every request except the last three needs the header `X-Mailbox-Key`.
 | 401 | The token is missing or wrong |
 | 409 | Gmail has to be connected again |
 | 413 | The body is larger than 1 MiB |
-| 422 | Invalid input; an address error has a `code`, such as `PRIVATE_ADDRESS` |
+| 422 | Invalid input; an address error has a `code`, such as `PRIVATE_ADDRESS`; `invalid_value` when the database refuses a character |
 | 429 | Too many requests |
-| 503 | The AI provider failed, or a required part is not configured |
+| 503 | The AI provider failed, or a required part is not configured. With the code `database_unavailable` and `Retry-After`: the database does not answer; checks go on without it |
 | 504 | The AI provider did not answer in time |

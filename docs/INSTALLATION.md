@@ -58,6 +58,9 @@ docker compose up --build
 Then open Settings in the application, enter the address and the token, and
 choose "Save and check".
 
+For the server in the cloud nothing has to be installed: paste the invitation from its owner into
+the first field, see [Connect a second laptop](CLOUD_DEPLOYMENT.md#connect-a-second-laptop).
+
 The assistant and the mail check need the server and a registration at Google:
 [Configuration](CONFIGURATION.md) describes the Gemini key and
 [Gmail setup](GMAIL_SETUP.md) the mailbox.

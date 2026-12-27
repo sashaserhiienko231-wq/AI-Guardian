@@ -27,7 +27,8 @@
 - With `API_AUTH_TOKEN` set, everything except the health checks needs the token;
   the comparison takes constant time. `API_PRODUCTION=true` without a token refuses
   all requests.
-- The token is shared by everyone who uses the server. What belongs to whom is decided by a
+- A server has one token for everyone, or one for each person, who can then be shut out alone.
+  The token only opens the server. What belongs to whom is decided by a
   random key of 256 bits that each application creates; the server keeps only its SHA-256.
   See the [audit](MULTI_USER_AUDIT.md).
 - The owner of a server has its database and keys, and could read the connected mail.
@@ -53,6 +54,18 @@
 - Errors do not reveal details. Headers include CSP, frame denial, and no-sniff.
 - Docker Compose binds the service to loopback and has no default password.
 
+## In the cloud
+
+- The secrets are in the Secret Manager. Only the account of the server can read them, and it may
+  do nothing else in the project. The scripts pass them on without writing them to a file, a
+  command line, or the screen.
+- Everybody can reach the address, so the server itself refuses strangers. It has no public page
+  of its interface, and `/ready` does not wake the database for them.
+- Errors of the database are logged without the values in them. Requests with a search text or the
+  code of a sign-in are left out of the log of Google.
+- At most one instance runs, and a spend cap pauses it. See [The server in the
+  cloud](CLOUD_DEPLOYMENT.md).
+
 ## Before opening the server to the internet
 
 Set `API_PRODUCTION=true`, a random `API_AUTH_TOKEN`, and strong database
@@ -68,7 +81,7 @@ The limits need the real address of each client. The server takes it from the
 | Docker Compose, proxy on the same computer | `10.201.83.1`, the gateway of the Compose network, already set |
 | Docker Compose, proxy in another container | Set `TRUSTED_PROXY_IP` to the address of that container |
 | uvicorn, proxy on another computer | Set `FORWARDED_ALLOW_IPS` to its address |
-| Google Cloud Run | `169.254.0.0/16`, set in `cloudrun.yaml`; see [Hosting](HOSTING.md) |
+| Google Cloud Run | `169.254.0.0/16`, set in `cloudrun.yaml` |
 
 Never use `*`: then anyone can invent an address and avoid the limits. For the same
 reason keep the port of the container on `127.0.0.1`. The proxy has to add the address
