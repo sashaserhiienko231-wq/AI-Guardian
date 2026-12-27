@@ -54,6 +54,8 @@ void main() {
   });
 
   Future<void> start(WidgetTester tester) async {
+    // A restart closes the application first. Two of them cannot share the menu of a Mac.
+    await tester.pumpWidget(const SizedBox());
     container = await createContainer(historyFolder: folder);
     addTearDown(container.dispose);
     await tester.pumpWidget(
