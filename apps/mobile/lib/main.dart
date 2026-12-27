@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app_shell.dart';
 import 'app/design_system.dart';
+import 'app/mac_menu.dart';
 import 'app/mail.dart';
 import 'app/providers.dart';
 import 'app/strings.dart';
@@ -256,7 +257,7 @@ class _AiGuardianAppState extends ConsumerState<AiGuardianApp> {
     // The mail check must run on every screen, not only on its own.
     ref.listen(mailProvider, (_, _) {});
     final reduceMotion = ref.watch(reduceMotionProvider);
-    return MaterialApp.router(
+    final app = MaterialApp.router(
       title: 'AI Guardian',
       debugShowCheckedModeBanner: false,
       theme: GuardianTheme.light,
@@ -282,6 +283,7 @@ class _AiGuardianAppState extends ConsumerState<AiGuardianApp> {
         );
       },
     );
+    return MacMenu(open: _router.go, child: app);
   }
 }
 

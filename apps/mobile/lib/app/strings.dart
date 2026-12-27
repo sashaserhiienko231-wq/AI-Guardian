@@ -59,6 +59,14 @@ class AppStrings {
   String get expandSidebar =>
       _text('Expand sidebar', 'Розгорнути бічну панель');
   String get applicationMenu => _text('Application menu', 'Меню застосунку');
+  String get editMenu => _text('Edit', 'Редагування');
+  String get viewMenu => _text('View', 'Перегляд');
+  String get windowMenu => _text('Window', 'Вікно');
+  String get undo => _text('Undo', 'Відмінити');
+  String get redo => _text('Redo', 'Повторити');
+  String get cut => _text('Cut', 'Вирізати');
+  String get paste => _text('Paste', 'Вставити');
+  String get selectAll => _text('Select all', 'Вибрати все');
   String get profile => _text('Your profile', 'Ваш профіль');
   String get gmailNotConnected =>
       _text('Gmail is not connected', 'Gmail не підключено');

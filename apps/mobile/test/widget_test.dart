@@ -1355,6 +1355,98 @@ void main() {
       );
     });
 
+    testWidgets(
+      'a swipe from the edge goes back on an iPhone',
+      (tester) async {
+        final app = await TestApp.create();
+        await app.pump(tester, size: const Size(393, 851));
+        String title() =>
+            tester.widget<PageHeading>(find.byType(PageHeading)).title;
+        await goTo(tester, '/password');
+        await tester.dragFrom(const Offset(150, 400), const Offset(200, 0));
+        await tester.pumpAndSettle();
+        expect(title(), 'Центр паролів');
+        await tester.dragFrom(const Offset(5, 400), const Offset(200, 0));
+        await tester.pumpAndSettle();
+        // Android has a gesture of its own for this.
+        final apple = defaultTargetPlatform == TargetPlatform.iOS;
+        expect(title(), apple ? 'Огляд' : 'Центр паролів');
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.iOS,
+        TargetPlatform.android,
+      }),
+    );
+
+    testWidgets(
+      'the menu of a Mac opens pages and edits text',
+      (tester) async {
+        final messenger = tester.binding.defaultBinaryMessenger;
+        var menus = <Object?>[];
+        messenger.setMockMethodCallHandler(SystemChannels.menu, (call) async {
+          menus = (call.arguments as Map)['0'] as List;
+          return null;
+        });
+        Object? copied;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'];
+          }
+          return switch (call.method) {
+            'Clipboard.getData' => {'text': copied},
+            'Clipboard.hasStrings' => {'value': copied != null},
+            _ => null,
+          };
+        });
+        addTearDown(() {
+          messenger.setMockMethodCallHandler(SystemChannels.menu, null);
+          messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+        });
+        Map named(List<Object?> items, String label) =>
+            items.cast<Map>().singleWhere((item) => item['label'] == label);
+        Future<void> choose(String menu, String label) async {
+          final item = named(named(menus, menu)['children'] as List, label);
+          await messenger.handlePlatformMessage(
+            SystemChannels.menu.name,
+            SystemChannels.menu.codec.encodeMethodCall(
+              MethodCall('Menu.selectedCallback', item['id']),
+            ),
+            (_) {},
+          );
+          await tester.pumpAndSettle();
+        }
+
+        final app = await TestApp.create();
+        await app.pump(tester);
+        await choose('AI Guardian', 'Налаштування…');
+        expect(
+          tester.widget<PageHeading>(find.byType(PageHeading)).title,
+          'Налаштування',
+        );
+        await choose('Перегляд', 'Сканер посилань');
+        final field = find.byKey(const Key('url-input'));
+        String text() => tester
+            .widget<EditableText>(
+              find.descendant(of: field, matching: find.byType(EditableText)),
+            )
+            .controller
+            .text;
+        await tester.enterText(field, 'example.com');
+        await choose('Редагування', 'Вибрати все');
+        await choose('Редагування', 'Вирізати');
+        expect(text(), isEmpty);
+        await choose('Редагування', 'Вставити');
+        expect(text(), 'example.com');
+
+        await tester.tap(find.text('УКР'));
+        await tester.pumpAndSettle();
+        await choose('Edit', 'Select all');
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
     desktopTest('reduced motion shows the final state at once', (tester) async {
       final app = await TestApp.create(
         entries: entries,

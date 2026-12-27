@@ -53,10 +53,10 @@ The design is the same everywhere. These parts follow the system:
 
 | System | What differs |
 | --- | --- |
-| Android, iPhone | Navigation at the bottom, large controls, the camera opens at once. The back gesture of Android leads to the overview |
+| Android, iPhone | Navigation at the bottom, large controls, the camera opens at once. The back gesture of Android and the swipe from the left edge of an iPhone lead to the overview |
 | iPad, Chromebook | The sidebar appears as soon as the window is wide enough, with large controls on a touch screen |
 | Windows, Linux | Title bar in the colour of the theme, compact controls for a pointer, Ctrl with a digit opens a page |
-| macOS | The same with Command, and the menu bar of the system |
+| macOS | The same with Command. The menu bar of the system opens every page and edits text: `lib/app/mac_menu.dart` |
 | Browser | Layout by the width of the window, controls by the kind of device; text fields and links behave as on every page |
 
 Lengths of an animation come from `Motion`. `AnimatedSize` takes `Motion.ofSize`: Flutter breaks its

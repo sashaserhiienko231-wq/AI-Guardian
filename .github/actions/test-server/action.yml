@@ -18,7 +18,8 @@ runs:
         BLOCKLIST_UPDATE_HOURS: "0"
         DATABASE_URL: sqlite:///./builds-test.db
       run: |
-        python -m pip install --quiet -r requirements.txt
+        # Some packages have nothing ready for an Intel Mac in their newest version.
+        python -m pip install --quiet --prefer-binary -r requirements.txt
         python -m uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/server.log" 2>&1 &
         for _ in $(seq 60); do
           curl --fail --silent http://127.0.0.1:8000/ready && exit 0
