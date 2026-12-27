@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +6,30 @@ import 'icons.dart';
 import 'motion.dart';
 import 'theme.dart';
 import 'tokens.dart';
+
+/// Text that a person can select and copy. After [maxLines] it scrolls.
+class CopyableText extends StatelessWidget {
+  const CopyableText(this.text, {super.key, this.style, this.maxLines});
+
+  final String text;
+  final TextStyle? style;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final field = SelectableText(
+      text,
+      style: style,
+      minLines: maxLines == null ? null : 1,
+      maxLines: maxLines,
+    );
+    // Flutter hands it to a browser as an empty field, so a screen reader would
+    // not say what was checked.
+    return kIsWeb
+        ? Semantics(label: text, excludeSemantics: true, child: field)
+        : field;
+  }
+}
 
 /// The main action of a screen, with a built-in busy state.
 class PrimaryButton extends StatelessWidget {

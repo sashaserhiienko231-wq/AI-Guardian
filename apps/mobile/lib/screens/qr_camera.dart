@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app/design_system.dart';
 import '../app/strings.dart';
@@ -38,6 +40,18 @@ class _QrCameraState extends State<QrCamera>
   );
   bool _found = false;
   int _withoutText = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Browsers without a reader of their own would load one from a foreign
+    // server. This copy comes with the application: web/scanner.
+    if (kIsWeb) {
+      MobileScannerPlatform.instance.setBarcodeLibraryScriptUrl(
+        'scanner/zxing.js',
+      );
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -77,7 +91,18 @@ class _QrCameraState extends State<QrCamera>
 
   Future<void> _openSettings() async {
     try {
-      await _system.invokeMethod<void>('openAppSettings');
+      switch (defaultTargetPlatform) {
+        case TargetPlatform.iOS:
+          await launchUrl(Uri.parse('app-settings:'));
+        case TargetPlatform.macOS:
+          await launchUrl(
+            Uri.parse(
+              'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera',
+            ),
+          );
+        default:
+          await _system.invokeMethod<void>('openAppSettings');
+      }
     } on Exception catch (error) {
       debugPrint('App settings: $error');
       if (mounted) showNotice(context, widget.strings.cameraDeniedText);
@@ -121,14 +146,17 @@ class _QrCameraState extends State<QrCamera>
                       title: denied
                           ? strings.cameraDenied
                           : strings.cameraFailed,
-                      message: denied
-                          ? strings.cameraDeniedText
-                          : strings.cameraFailedText,
+                      message: !denied
+                          ? strings.cameraFailedText
+                          : kIsWeb
+                          ? strings.cameraDeniedInBrowser
+                          : strings.cameraDeniedText,
                       action: Wrap(
                         alignment: WrapAlignment.center,
                         spacing: GuardianSpace.sm,
                         children: [
-                          if (denied)
+                          // No page may open the settings of the browser.
+                          if (denied && !kIsWeb)
                             TextButton(
                               onPressed: _openSettings,
                               child: Text(strings.openSettings),

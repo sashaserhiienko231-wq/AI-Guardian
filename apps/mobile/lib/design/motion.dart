@@ -12,6 +12,10 @@ abstract final class Motion {
 
   static Duration of(BuildContext context, Duration duration) =>
       reduced(context) ? Duration.zero : duration;
+
+  /// For [AnimatedSize], which breaks the layout when it gets no time at all.
+  static Duration ofSize(BuildContext context) =>
+      reduced(context) ? const Duration(microseconds: 1) : normal;
 }
 
 /// Fades and lifts its child into place once, optionally after a delay.
@@ -172,7 +176,7 @@ class SwitchReveal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedSize(
-    duration: Motion.of(context, Motion.normal),
+    duration: Motion.ofSize(context),
     curve: Motion.curve,
     alignment: Alignment.topCenter,
     child: AnimatedSwitcher(

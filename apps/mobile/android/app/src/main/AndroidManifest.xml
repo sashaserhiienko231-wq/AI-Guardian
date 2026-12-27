@@ -5,6 +5,9 @@
     <!-- Used only by the QR scanner, after the person starts it. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
+    <!-- A Chromebook may have only a keyboard and a mouse. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
     <!-- Asked for when the person turns on notifications about dangerous mail. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- The mail check is short and never runs as a foreground service. -->

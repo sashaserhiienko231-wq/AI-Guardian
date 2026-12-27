@@ -27,6 +27,12 @@ class AppearanceSection extends ConsumerWidget {
         onChanged: ref.read(darkThemeProvider.notifier).set,
       ),
       AppSwitchRow(
+        title: strings.systemTheme,
+        subtitle: strings.systemThemeText,
+        value: ref.watch(systemThemeProvider),
+        onChanged: ref.read(systemThemeProvider.notifier).set,
+      ),
+      AppSwitchRow(
         title: strings.reduceMotion,
         subtitle: strings.reduceMotionText,
         value: ref.watch(reduceMotionProvider),

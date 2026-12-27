@@ -50,9 +50,9 @@ keyPassword=<local-key-password>
 scripts\build_android_production.ps1
 ```
 
-The script requires a real keystore, builds a release APK in place, and copies it
-to `build/AI-Guardian-Android.apk`. Keep the keystore and its passwords safe: without
-them a published application cannot be updated.
+The script requires a real keystore and makes two files: `build/AI-Guardian-Android.apk` for a
+direct installation and `build/AI-Guardian-Android.aab` for Google Play. Keep the keystore and its
+passwords safe: without them a published application cannot be updated.
 
 ## Verify
 

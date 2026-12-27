@@ -155,9 +155,8 @@ class _Report extends StatelessWidget {
                         children: [
                           Text(item.question, style: context.text.titleSmall),
                           const SizedBox(height: GuardianSpace.xs),
-                          SelectableText(
+                          CopyableText(
                             item.answer,
-                            minLines: 1,
                             maxLines: 8,
                             style: context.text.bodyMedium?.copyWith(
                               color: context.palette.muted,

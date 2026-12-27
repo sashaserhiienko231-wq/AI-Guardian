@@ -105,11 +105,16 @@ class RequestLimitsMiddleware:
             await send(message)
 
         client = scope["client"][0] if scope.get("client") else "unknown"
+        limit = env_int("API_RATE_LIMIT_PER_MINUTE", 120, 1)
         # Counted apart, so that strangers cannot use up the requests of the people
         # who have the token, even when both share one address.
         if has_valid_token(Headers(scope=scope).get("authorization")):
             client = f"token {client}"
-        if not self.limiter.allow(client, env_int("API_RATE_LIMIT_PER_MINUTE", 120, 1)):
+        elif not scope["path"].startswith(("/api/", "/health", "/ready")):
+            # The browser version consists of about thirty files, and the people of
+            # one home share an address.
+            client, limit = f"page {client}", limit * 5
+        if not self.limiter.allow(client, limit):
             await _reject(send_with_headers, 429, "API rate limit exceeded", "rate_limited")
             return
 

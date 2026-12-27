@@ -1,9 +1,15 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 /// Server address built into the application. It can be changed in Settings.
 ///
 /// The access token is never compiled in: anyone could read it from the file.
 const builtInServer = String.fromEnvironment('API_BASE_URL');
+
+/// What the settings suggest while there is no server. The browser version comes
+/// from a server and can reach only this one, but nobody is connected to it
+/// before entering an invitation.
+String get suggestedServer => kIsWeb ? Uri.base.origin : '';
 
 /// Preferences that the check in the background needs too.
 const serverUrlKey = 'server_url';

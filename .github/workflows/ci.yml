@@ -73,3 +73,8 @@ jobs:
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Everything that people install or open is built and started only after the checks.
+  builds:
+    needs: [backend, flutter, markdown, secret-scan]
+    uses: ./.github/workflows/builds.yml

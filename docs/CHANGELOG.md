@@ -1,5 +1,38 @@
 # Changelog
 
+## 4.0.0
+
+### Added
+
+- One application for Windows, macOS, Linux, Android, iPhone, iPad, and browsers, from one source and
+  with one server.
+- macOS: a disk image for Apple chips and Intel processors, with the Keychain, notifications, the
+  camera, screenshots from the clipboard, a menu that opens every page, and the title bar in the
+  colour of the theme.
+- Linux: AppImage, DEB, RPM, and a folder without installation, for x86_64 and ARM64, with the
+  Secret Service, notifications, and an entry in the menu.
+- iPhone and iPad: all pages for both sizes, the swipe back from the edge, the Keychain, the camera,
+  notifications, and the mail check in the background. The archive is ready for a signature.
+- The browser version. The server hands it out under its own address, so there is nothing to install
+  and nothing to configure. The checks run in the page itself.
+- The process check works on macOS and Linux with rules of their own.
+- On a computer the window opens again where it was and as large as it was. On Linux the desktop
+  chooses the place.
+- An Android App Bundle for Google Play.
+- A script for every platform, and GitHub Actions that build, start, and test all versions.
+
+### Fixed
+
+- Reading a code from a picture never ended in a browser.
+- When a browser blocks the page of Google, a button opens it again.
+- Parts that open and close no longer break the layout when the system or the settings switch
+  animations off.
+
+### Changed
+
+- A server answers its first requests while it still reads the model.
+- The server address is suggested in a browser, but used only after "Save and check".
+
 ## 3.0.0
 
 ### Added

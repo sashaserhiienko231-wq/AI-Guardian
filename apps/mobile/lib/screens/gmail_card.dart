@@ -59,7 +59,14 @@ class GmailCard extends ConsumerWidget {
                 ),
               )
             else if (connecting)
-              _SignIn(strings: strings, onCancel: controller.cancelSignIn)
+              _SignIn(
+                strings: strings,
+                onOpen: switch (state.signInPage) {
+                  final page? => () => ref.read(pageOpenerProvider)(page),
+                  null => null,
+                },
+                onCancel: controller.cancelSignIn,
+              )
             else if (status == null)
               state.error == null
                   ? LoadingState(label: strings.loading, count: 1, height: 96)
@@ -150,23 +157,47 @@ class _Invitation extends StatelessWidget {
 }
 
 class _SignIn extends StatelessWidget {
-  const _SignIn({required this.strings, required this.onCancel});
+  const _SignIn({
+    required this.strings,
+    required this.onOpen,
+    required this.onCancel,
+  });
 
   final AppStrings strings;
+  final VoidCallback? onOpen;
   final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) => InsetPanel(
-    child: Row(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(width: GuardianSpace.xs),
-        const BusyIndicator(size: 18),
-        const SizedBox(width: GuardianSpace.lg),
-        Expanded(
-          child: Semantics(liveRegion: true, child: Text(strings.mailSignIn)),
+        Row(
+          children: [
+            const SizedBox(width: GuardianSpace.xs),
+            const BusyIndicator(size: 18),
+            const SizedBox(width: GuardianSpace.lg),
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(strings.mailSignIn),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: GuardianSpace.sm),
-        TextButton(onPressed: onCancel, child: Text(strings.cancel)),
+        const SizedBox(height: GuardianSpace.md),
+        Wrap(
+          spacing: GuardianSpace.sm,
+          runSpacing: GuardianSpace.sm,
+          children: [
+            SecondaryButton(
+              label: strings.mailOpenSignIn,
+              icon: AppIcons.externalLink,
+              onPressed: onOpen,
+            ),
+            TextButton(onPressed: onCancel, child: Text(strings.cancel)),
+          ],
+        ),
       ],
     ),
   );

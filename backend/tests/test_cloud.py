@@ -159,6 +159,14 @@ def test_a_server_that_sleeps_updates_the_lists_before_its_first_answer(monkeypa
         answered.set()
 
 
+def test_a_browser_gets_the_page_while_the_model_is_still_read(monkeypatch):
+    released, finished = threading.Event(), []
+    monkeypatch.setattr(main, "load_configured_classifier", lambda: finished.append(released.wait(5)))
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200 and not finished
+        released.set()
+
+
 def test_a_broken_migration_stops_the_start(monkeypatch):
     def open_database():
         raise RuntimeError("no such column")

@@ -1,0 +1,20 @@
+# XcodeGen makes the Xcode project of SafariTest.swift from this:
+#   cd .github/safari && xcodegen generate
+name: SafariTest
+settings:
+  CODE_SIGNING_ALLOWED: NO
+  GENERATE_INFOPLIST_FILE: YES
+  PRODUCT_BUNDLE_IDENTIFIER: com.aiguardian.safaritest
+  SWIFT_VERSION: "5.0"
+targets:
+  SafariTest:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.4"
+    sources: [SafariTest.swift, EnterTest.swift]
+schemes:
+  SafariTest:
+    build:
+      targets: {SafariTest: [test]}
+    test:
+      targets: [SafariTest]

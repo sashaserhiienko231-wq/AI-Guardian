@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/design_system.dart';
@@ -31,7 +30,7 @@ class _ProcessSafetyPageState extends ConsumerState<ProcessSafetyPage> {
     try {
       final report = await widget.scanner.scan();
       if (mounted) setState(() => _report = report);
-    } on PlatformException catch (error) {
+    } on Exception catch (error) {
       debugPrint('Process scan: $error');
       if (mounted) {
         setState(() {

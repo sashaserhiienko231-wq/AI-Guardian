@@ -27,14 +27,67 @@ Neither engine opens the link. Redirects are recognised in the text only.
 
 ## Application
 
+One Flutter application for all systems. The folders `android`, `ios`, `macos`, `linux`, `windows`,
+and `web` hold only what a system demands; everything else is in `lib`.
+
 - `lib/services`: engine, history, API client, QR pictures, passwords, leaks, mail
   results, lessons, processes. No user interface.
 - `lib/design`: colours, texts, controls, cards, charts; see [Design system](DESIGN_SYSTEM.md).
 - `lib/app`: texts, navigation, notifications, state (Riverpod).
 - `lib/screens`: one file for each screen, and one for each of its larger parts.
-- History: `history.json` in the application folder, written atomically.
-- Token: DPAPI on Windows, Android Keystore on Android.
-- Windows runner in C++: list of processes, pictures from the clipboard, colour of the title bar.
+- History: `history.json` in the application folder, written atomically; in a browser its storage.
+- Token and personal key: `secret_store.dart`, see the table.
+
+| Differs by system | Where |
+| --- | --- |
+| Protected storage | `secret_store.dart`: Data Protection, Keychain, Secret Service, Keystore; a browser has none |
+| Running programs | C++ in the Windows runner; Swift in the Mac window with the rules of `process_rules.dart`; `/proc` on Linux with the same rules |
+| Pictures from the clipboard, title bar | A channel to the native window of Windows, macOS, and Linux |
+| A copied password | `password_clipboard.dart`: iOS erases it itself, the others after 60 seconds, a browser cannot |
+| Camera | `qr_camera.dart`: Android, iOS, macOS, browsers; the scanner of the browser is served by the own server |
+| Mail check in the background | `mail_notifier.dart`: WorkManager on Android, BGTaskScheduler on iOS; elsewhere while open |
+| One window | Windows and Linux show the open window; macOS and phones do it themselves |
+| Size and place of the window | `window.ini` next to the history on Windows and Linux, there only the size; macOS keeps them itself |
+
+### Packages and systems
+
+Read from the packages in `pubspec.lock`. These have a part for all six systems:
+`flutter_local_notifications`, `flutter_secure_storage`, `image_picker`, `shared_preferences`, and
+`url_launcher`. The others are plain Dart and run everywhere, except four:
+
+| Package | Missing on | There the application |
+| --- | --- | --- |
+| `mobile_scanner`, the camera | Windows, Linux | Reads the code from a picture with `zxing2`, plain Dart |
+| `workmanager`, checks in the background | Windows, Linux; not used on macOS and in browsers | Checks the mail while it is open |
+| `path_provider`, the own folder | Browsers | Keeps the history in the storage of the browser |
+| `desktop_drop`, dragging a picture | iPhone, iPad | Opens the photos |
+
+- No package for a camera, files, or a database is needed besides them: `mobile_scanner` opens the
+  camera, `image_picker` opens the file dialog of a computer, the history is one JSON file, and only
+  the server has a database.
+- The sign-in at Google runs in the browser of the person and on the server, so no system needs a
+  package for it.
+- Linux needs GTK 3 and libsecret from the system; the DEB and RPM packages name them. macOS and iOS
+  take everything with them, fixed in `Podfile.lock`.
+
+## In a browser
+
+The server hands out the application itself (`app/core/browser_app.py`), so the page and the API
+have one address and no other site may call the API. The page asks for the rights it needs with its
+own Content Security Policy: only its own scripts, WebAssembly for the drawing engine and the
+scanner, and connections to the server, to Have I Been Pwned, and to Google for rare letters. The
+answers of the API keep the strict policy. Files are sent packed, and an unchanged file is not sent
+again; a limit for a day protects the free traffic of the server.
+
+The page is a drawing. On a computer it also describes itself for screen readers from the start. On
+a phone a screen reader turns this on with a button that only it finds, because there Flutter loses
+the text of a finger in a page that describes itself. While the keyboard of a phone is open, the
+page ends above it: Chrome on Android needs an entry in the viewport for this, and the Safari of an
+iPhone is asked for the height again after a field was left.
+
+A browser may take the graphics from a page at any time. Flutter 3.41 would never draw again, so
+`build_web.sh` corrects one method of it. When a phone gives no new graphics to a page in the
+background, the page starts anew as soon as somebody looks at it.
 
 ## Server
 
