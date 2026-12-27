@@ -33,6 +33,7 @@ image="$root/build/AI-Guardian-macOS.dmg"
 folder=$(mktemp -d)
 ditto "$app" "$folder/AI Guardian.app"
 ln -s /Applications "$folder/Applications"
+[ -n "${MACOS_NOTARY_PROFILE:-}" ] || cp macos/README.txt "$folder/"
 hdiutil create -quiet -volname "AI Guardian" -srcfolder "$folder" -format UDZO -ov "$image"
 rm -rf "$folder"
 hdiutil verify -quiet "$image"

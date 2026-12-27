@@ -6,6 +6,7 @@ import 'package:ai_guardian/app/learning_progress.dart';
 import 'package:ai_guardian/app/providers.dart';
 import 'package:ai_guardian/app/server_history.dart';
 import 'package:ai_guardian/screens/lesson_card.dart';
+import 'package:ai_guardian/screens/scan_result.dart';
 import 'package:ai_guardian/services/api_client.dart';
 import 'package:ai_guardian/services/history_analytics.dart';
 import 'package:ai_guardian/services/lessons.dart';
@@ -136,6 +137,37 @@ void main() {
         }, variant: TargetPlatformVariant.only(platform));
       }
     }
+
+    desktopTest('without animations every part can still grow', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await (await TestApp.create()).pump(tester);
+      var opened = 0;
+      for (final path in pagePaths) {
+        await goTo(tester, path);
+        final parts = find.byType(Disclosure);
+        for (var i = 0; i < parts.evaluate().length; i++) {
+          await tapVisible(
+            tester,
+            find
+                .descendant(of: parts.at(i), matching: find.byType(InkWell))
+                .first,
+          );
+          opened++;
+          expectNoErrors(tester, '$path, part $i');
+        }
+      }
+      expect(opened, isPositive);
+      await goTo(tester, '/link');
+      await tester.enterText(find.byType(TextField).first, 'example.com');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.byType(ScanResultCard), findsOneWidget);
+      expectNoErrors(tester, 'the result of a check');
+    });
 
     desktopTest('the whole navigation works with the keyboard alone', (
       tester,

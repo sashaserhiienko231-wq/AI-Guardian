@@ -1,9 +1,10 @@
 # AI Guardian
 
 AI Guardian checks links, QR codes, messages, and passwords for signs of fraud.
-The Flutter application for Android and Windows does every check on the device,
-without an account or a connection. An optional FastAPI server of your own adds
-DNS and reputation checks, generative AI answers, and a shared history.
+One Flutter application for Windows, macOS, Linux, Android, iPhone, iPad, and browsers does
+every check on the device, without an account or a connection. An optional FastAPI server of
+your own adds DNS and reputation checks, generative AI answers, Gmail protection, and a shared
+history.
 
 > [!WARNING]
 > AI Guardian is a security assistance tool. It cannot guarantee detection of
@@ -13,8 +14,8 @@ DNS and reputation checks, generative AI answers, and a shared history.
 
 - Link scanner: imitated brands, look-alike letters, shorteners, hidden redirects,
   risky files, unencrypted and numeric addresses
-- QR scanner: the camera on Android; a file, drag and drop, or a screenshot from
-  the clipboard on Windows. Nothing is opened automatically
+- QR scanner: the camera, a picture, drag and drop, or a screenshot from the clipboard,
+  depending on the [system](#supported-platforms). Nothing is opened automatically
 - Message check: pressure, requests for codes and payments, dangerous links and
   attachments, SPF, DKIM and DMARC headers
 - Gmail protection: new messages are read (never changed) through a server, suspicious ones
@@ -28,18 +29,44 @@ DNS and reputation checks, generative AI answers, and a shared history.
 - History with search, filters, details, deletion, retention, and CSV export
 - Learning center: 31 lessons on three levels with practical tasks, tests, and progress,
   in Ukrainian and English
-- Windows only: a manual, read-only review of where running programs are located
+- Windows, macOS, and Linux: a manual, read-only review of where running programs are located
 
 A result says "could not determine" when nothing confirms that a site is
 trustworthy. The absence of warning signs is never shown as "safe".
 
 ## Supported platforms
 
-- Android 7.0 or later
-- Windows 10 and 11, 64-bit
-- Web: builds from the same source, keeps the history only until the page is closed
+One source, one design, and one server for all of them. [Installation](docs/INSTALLATION.md) tells
+where the files are and how to open them.
 
-The iOS, macOS, and Linux folders come from the Flutter template and are not tested.
+| Platform | Requirements | File | Signature |
+| --- | --- | --- | --- |
+| Windows | Windows 10 or 11, 64-bit; on ARM Windows 11, which translates the program | ZIP | None, SmartScreen warns |
+| macOS | 10.15 or later, Apple chip or Intel | DMG | Only for itself, macOS warns |
+| Linux | glibc 2.34 or later, GTK 3; x86_64 and ARM64 | AppImage, DEB, RPM, tar.gz | None, SHA-256 |
+| Android | 7.0 or later, ARM64, ARM32, x86_64 | APK, AAB | Debug certificate, not for a store |
+| iPhone, iPad | iOS 14 or later | Archive and IPA | None: cannot be installed until [signed](docs/IOS_SIGNING.md) |
+| Browser | Chrome, Edge, Firefox, Safari | The address of the server | HTTPS of the server |
+| ChromeOS | A Chromebook with Google Play, or its browser | The Android or the browser version | As above |
+
+Every function works everywhere except where the system does not allow it. The application then
+says so and shows nothing invented:
+
+| Function | Windows | macOS | Linux | Android | iPhone, iPad | Browser |
+| --- | --- | --- | --- | --- | --- | --- |
+| Links, messages, passwords, lessons, history | Yes | Yes | Yes | Yes | Yes | Yes |
+| Server, Gemini, Gmail, Safe Browsing | Yes | Yes | Yes | Yes | Yes | Yes |
+| QR code from a picture | Yes | Yes | Yes | Yes | Yes | Yes |
+| QR code from the clipboard | Yes | Yes | Yes | No | No | No |
+| QR code with the camera | No | Yes | No | Yes | Yes | Over HTTPS |
+| Check of running programs | Yes | Yes | Yes | No | No | No |
+| Notifications | Yes | Yes | Yes | Yes | Yes | After permission; on an iPhone only from the home screen |
+| New mail while the application is closed | No | No | No | Every 15 minutes or more | When iOS decides | No |
+| Token and personal key | Data Protection | Keychain | Secret Service | Keystore | Keychain | Encrypted, [with the key next to them](docs/SECURITY.md#application) |
+
+What was built, started in an emulator, and tried on a real device is listed apart in the
+[Test Report](docs/TEST_REPORT.md). Other systems are not supported: Flutter has no version for
+FreeBSD, and nothing here pretends to have one.
 
 The process review is a location and name heuristic. It can list legitimate
 software and is not an antivirus.
@@ -56,7 +83,7 @@ software and is not an antivirus.
 ## Architecture
 
 ```text
-Flutter application
+Flutter application (Windows, macOS, Linux, Android, iOS, browser)
   -> rules, URL model, guide and lessons on the device (works offline)
   -> optional: FastAPI server
        -> the same rules and model, DNS, Google Safe Browsing
@@ -94,7 +121,7 @@ license does not license the AI Guardian application itself.
 - Gmail: read-only permission, encrypted on the server, revoked when you disconnect
 - People on one server do not see each other's history, lessons, or mail; its owner could
 - The history keeps the site name or the sender domain, not the full address or text
-- The access token is kept in the protected storage of the system
+- The access token is kept in the protected storage of the system; a browser has none
 - Plain HTTP is accepted only for a server on this computer or in a local network
 - The server refuses private, loopback, and reserved destinations and never opens
   the links it checks
@@ -130,14 +157,23 @@ The committed `pubspec.lock` should be used for reproducible application builds.
 ## Builds
 
 ```powershell
-scripts\build_android.ps1
 scripts\build_windows.ps1
+scripts\build_android.ps1
 ```
 
-The results are `build\AI-Guardian-Android.apk` and
-`build\AI-Guardian-Windows.zip`. [Build guide](docs/BUILD_GUIDE.md) explains the
-requirements, signing, and the web build. No signing keystore is committed; see
-[Android keystore setup](docs/ANDROID_KEYSTORE_SETUP.md).
+```bash
+scripts/build_macos.sh
+scripts/build_ios.sh
+scripts/build_linux.sh
+scripts/build_web.sh
+```
+
+The results are in `build`. A computer builds only for its own system, so
+[GitHub Actions](.github/workflows/builds.yml) builds, starts, and checks all of them after the
+tests; the files are under **Artifacts** of each run. [Build guide](docs/BUILD_GUIDE.md) explains
+the requirements and signing. No signing key is committed; see
+[Android keystore setup](docs/ANDROID_KEYSTORE_SETUP.md) and
+[Signing for iPhone, iPad, and Mac](docs/IOS_SIGNING.md).
 
 ## Docker
 
@@ -230,7 +266,7 @@ docker-compose.yml        Backend and PostgreSQL services
 cloudrun.yaml             Backend on Google Cloud Run
 cloudbuild.yaml           Its image, built by Google
 Dockerfile                Backend container
-.github/workflows/ci.yml  Automated checks
+.github/workflows/        Tests, and the builds for all systems
 ```
 
 ## Documentation
@@ -257,6 +293,7 @@ Dockerfile                Backend container
 - [Hosting](docs/HOSTING.md)
 - [Implementation Gap Report](docs/IMPLEMENTATION_GAP_REPORT.md)
 - [Installation](docs/INSTALLATION.md)
+- [iPhone, iPad, and Mac Signing](docs/IOS_SIGNING.md)
 - [ML Documentation](docs/ML_DOCUMENTATION.md)
 - [ML Model Card](docs/ML_MODEL_CARD.md)
 - [Multi-user Audit](docs/MULTI_USER_AUDIT.md)
@@ -272,17 +309,18 @@ Dockerfile                Backend container
 
 - Not every real-world phishing attack can be detected
 - ML metrics are limited to a documented test split
+- No file has a paid signature: Windows and macOS warn, an iPhone accepts only the browser version
 - Production APK signing requires a separately managed keystore
 - Gmail and Gemini need your own registration at Google
-- Physical camera, Android device, and Docker validation may require hardware or
-  infrastructure not available in CI
+- Mac, iPhone, iPad, and ARM versions were tried on computers of GitHub and in simulators, not on
+  physical devices
 
 ## Roadmap
 
 - Broader independent evaluation datasets
 - Additional provider integrations
-- Signed and reproducible release artifacts
-- Expanded end-to-end and hardware tests
+- Signed releases for every system
+- Tests on physical Apple and ARM devices
 
 ## License
 

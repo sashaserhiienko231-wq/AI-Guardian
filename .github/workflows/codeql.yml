@@ -51,9 +51,8 @@ jobs:
           build-mode: manual
         - language: python
           build-mode: none
-        # The iOS/macOS Swift files are stock Flutter runner delegates and
-        # generated plugin registrants; there is no maintained app-specific
-        # Swift implementation to analyze or build.
+        # Swift is left out: about 150 lines connect the windows of iOS and macOS
+        # to the common code. Their analysis needs a whole build on a Mac.
         # CodeQL supports the following values keywords for 'language': 'actions', 'c-cpp', 'csharp', 'go', 'java-kotlin', 'javascript-typescript', 'python', 'ruby', 'rust', 'swift'
         # Use `c-cpp` to analyze code written in C, C++ or both
         # Use 'java-kotlin' to analyze code written in Java, Kotlin or both

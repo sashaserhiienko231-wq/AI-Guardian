@@ -1,5 +1,27 @@
 # AI Guardian Release Notes
 
+## 4.0.0
+
+AI Guardian now runs on Windows, macOS, Linux, Android, iPhone, iPad, and in browsers. The
+[changelog](CHANGELOG.md) lists the changes, [Installation](INSTALLATION.md) the files and the first
+start on each system.
+
+Version 3.0 can be updated by installing the new one over it; the history, the settings, the
+connection to the server, and the finished lessons stay. An Android version with another signature
+must be removed first.
+
+| File | State |
+| --- | --- |
+| `AI-Guardian-Windows.zip` | Not signed |
+| `AI-Guardian-macOS.dmg` | Signed only for itself, not checked by Apple |
+| `AI-Guardian-Linux-*` | Not signed; SHA-256 in `SHA256SUMS` |
+| `AI-Guardian-Android.apk`, `.aab` | Release build with a debug certificate, only for testing |
+| `AI-Guardian-iOS.xcarchive.zip`, `-unsigned.ipa` | Not signed: no device accepts them yet |
+| `AI-Guardian-Web.zip` | Handed out by the server |
+
+These are builds for testing, not a production release. A publication in a store needs your own
+certificates: [Android](ANDROID_KEYSTORE_SETUP.md), [Apple](IOS_SIGNING.md).
+
 ## 3.0.0
 
 The [changelog](CHANGELOG.md) lists the changes. Version 2.1 can be updated by installing

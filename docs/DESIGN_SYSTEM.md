@@ -47,6 +47,21 @@ the interface never names a colour itself: it takes `context.palette` or a `Tone
 - **Layout:** below 820 px the navigation is at the bottom, from 1100 px the sidebar shows its
   texts (`GuardianBreak`).
 
+## Systems
+
+The design is the same everywhere. These parts follow the system:
+
+| System | What differs |
+| --- | --- |
+| Android, iPhone | Navigation at the bottom, large controls, the camera opens at once. The back gesture of Android leads to the overview |
+| iPad, Chromebook | The sidebar appears as soon as the window is wide enough, with large controls on a touch screen |
+| Windows, Linux | Title bar in the colour of the theme, compact controls for a pointer, Ctrl with a digit opens a page |
+| macOS | The same with Command, and the menu bar of the system |
+| Browser | Layout by the width of the window, controls by the kind of device; text fields and links behave as on every page |
+
+Lengths of an animation come from `Motion`. `AnimatedSize` takes `Motion.ofSize`: Flutter breaks its
+layout when it gets no time at all, which happens to everybody who switched animations off.
+
 ## Parts
 
 | File | Parts |
@@ -96,7 +111,7 @@ flutter test test/screens_test.dart --dart-define=PICTURES=<folder>
 
 `assets/fonts/Lucide.ttf` is `font/lucide.ttf` of `lucide-static` 1.96.0 without changes. If an
 icon stays empty, it is newer than this file: replace the file. The Android release holds only
-the icons that are used; on Windows Flutter keeps the whole file of 1 MB.
+the icons that are used; on the desktop systems Flutter keeps the whole file of 1 MB.
 
 ## Origin
 

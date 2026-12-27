@@ -15,18 +15,11 @@ runs:
         flutter-version: "3.41.5"
         cache: true
     # There is no ready archive for ARM processors, but the repository works on them.
-    - if: runner.arch == 'ARM64' && runner.os != 'macOS'
+    - if: runner.arch == 'ARM64' && runner.os == 'Linux'
       shell: bash
       run: |
         git clone --quiet --depth 1 --branch 3.41.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
         echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-    # Bash runs as an Intel program there, and Flutter would build for Intel too.
-    - if: runner.arch == 'ARM64' && runner.os == 'Windows'
-      shell: pwsh
-      run: |
-        "PROCESSOR_ARCHITECTURE=ARM64" >> $env:GITHUB_ENV
-        $env:PROCESSOR_ARCHITECTURE = "ARM64"
-        flutter --version --verbose
     - shell: bash
       working-directory: apps/mobile
       run: flutter pub get

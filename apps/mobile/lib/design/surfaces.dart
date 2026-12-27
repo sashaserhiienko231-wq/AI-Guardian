@@ -549,7 +549,7 @@ class _DisclosureState extends State<Disclosure> {
           ),
         ),
         AnimatedSize(
-          duration: Motion.of(context, Motion.normal),
+          duration: Motion.ofSize(context),
           curve: Motion.curve,
           alignment: Alignment.topCenter,
           child: _open

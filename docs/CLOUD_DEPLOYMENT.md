@@ -9,7 +9,9 @@ Google Cloud Run with a free PostgreSQL database at Neon. Your own computer can 
 | Google Cloud | Project `ai-guardian-518913`, region `us-central1` |
 | Database | Neon Free, PostgreSQL 18, region AWS US East 2 (Ohio) |
 
-The address is no secret. Without an own token it answers only `/health` and `/ready`.
+The address is no secret. Whoever opens it in a browser gets the
+[browser version](INSTALLATION.md#browser), whose checks run in the browser. Without an own token
+the server itself answers only `/health` and `/ready`.
 
 [Connect a second laptop](#connect-a-second-laptop) ·
 [Другий ноутбук українською](#другий-ноутбук) ·
@@ -19,7 +21,7 @@ The address is no secret. Without an own token it answers only `/health` and `/r
 ## How it works
 
 ```text
-AI Guardian on Windows and Android
+AI Guardian on Windows, macOS, Linux, Android, iPhone, or in a browser
   -> HTTPS, with the token and the random key of this person
   -> Cloud Run: at most one instance, asleep while nobody asks
        -> Secret Manager: six secrets, readable only by the account of the server
@@ -112,10 +114,13 @@ content of that plan to improve its products; leave explanations of mail off for
 scripts\deploy_cloud_run.ps1
 ```
 
+When something in `apps/mobile` has changed, run `bash scripts/build_web.sh` before: the server
+hands out this browser version. The script stops when it is older than the sources.
+
 The script needs a few minutes. It checks the sign-in and the project, runs the tests of the
-server, builds the image in Cloud Build, publishes it, and checks `/health`, `/ready`, and that
-strangers are refused. When a test fails, nothing is published. When the new version fails its
-check, the former one goes on working.
+server, builds the image in Cloud Build, publishes it, and checks `/health`, `/ready`, the browser
+version, and that strangers are refused. When a test fails, nothing is published. When the new
+version fails its check, the former one goes on working.
 
 ## Set it up from the beginning
 
@@ -186,6 +191,9 @@ The expected amount is **0 USD**. Read on 27 December 2026:
 - A budget with a [spend cap](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps)
   pauses the server when its use in a month is worth 5 USD, counted without any discount. That is
   about the free amount. Google warns before, but does not stop it within seconds.
+- The first visit of the browser version sends about 4 MB, later ones almost nothing. After 300 MB in
+  one day the page asks to come back tomorrow, so strangers cannot use up the free gigabyte at once;
+  a flood of visits over several days still could. `WEB_MEGABYTES_PER_DAY` changes the limit.
 - Phones that check mail all day keep the database awake. With a check every 30 minutes, one
   person needs about 31 of the 100 hours, with 60 minutes about 15.
 

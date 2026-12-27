@@ -20,15 +20,8 @@ env:
 
 jobs:
   windows:
-    name: Windows ${{ matrix.arch }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {arch: x64, runner: windows-latest, file: AI-Guardian-Windows}
-          - {arch: arm64, runner: windows-11-arm, file: AI-Guardian-Windows-arm64}
-    runs-on: ${{ matrix.runner }}
-    continue-on-error: ${{ matrix.arch == 'arm64' }}
+    name: Windows
+    runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -37,31 +30,11 @@ jobs:
         shell: powershell
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.file }}
-          path: build/${{ matrix.file }}.zip*
+          name: AI-Guardian-Windows
+          path: build/AI-Guardian-Windows.zip*
       - name: The unpacked program starts, shows its window and closes
+        run: .github\start_windows.ps1 build\AI-Guardian-Windows.zip pictures\windows.png
         shell: powershell
-        run: |
-          $ErrorActionPreference = "Stop"
-          Expand-Archive "build\${{ matrix.file }}.zip" "$env:RUNNER_TEMP\app"
-          $app = Start-Process "$env:RUNNER_TEMP\app\ai_guardian.exe" -PassThru
-          foreach ($i in 1..30) {
-            Start-Sleep 1; $app.Refresh()
-            if ($app.HasExited) { throw "The program ended with code $($app.ExitCode)." }
-            if ($app.MainWindowHandle -ne 0) { break }
-          }
-          if ($app.MainWindowTitle -ne "AI Guardian") { throw "Window: '$($app.MainWindowTitle)'" }
-          Start-Sleep 8
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
-          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
-          New-Item -ItemType Directory -Force pictures | Out-Null
-          $picture.Save("$PWD\pictures\windows-${{ matrix.arch }}.png")
-          Write-Host "Memory: $([math]::Round($app.WorkingSet64 / 1MB)) MB"
-          $app.CloseMainWindow() | Out-Null
-          if (-not $app.WaitForExit(10000)) { throw "The program did not close." }
-          if ($app.ExitCode -ne 0) { throw "The program ended with code $($app.ExitCode)." }
       - uses: ./.github/actions/test-server
       - run: flutter test integration_test -d windows $env:TEST_DEFINES.Split(" ")
         shell: powershell
@@ -69,7 +42,26 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pictures-windows-${{ matrix.arch }}
+          name: pictures-windows
+          path: pictures
+
+  # Flutter has no own version for these computers, so they run the usual one.
+  windows-arm-start:
+    name: Start on Windows ARM
+    needs: windows
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: AI-Guardian-Windows
+      - run: .github\start_windows.ps1 AI-Guardian-Windows.zip pictures\windows-arm.png
+        shell: powershell
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-windows-arm
           path: pictures
 
   linux:

@@ -1,9 +1,9 @@
 name: ai_guardian
-description: "Checks links, QR codes, messages and passwords on Android and Windows."
+description: "Checks links, QR codes, messages and passwords for signs of fraud."
 publish_to: 'none'
 
-# On Windows the build name becomes the product version; on Android the number
-# after the plus sign is the version code and must grow with every release.
+# The build name becomes the version that people see; the number after the plus
+# sign must grow with every release on Android and iOS.
 version: 4.0.0+5
 
 environment:
@@ -31,7 +31,8 @@ dependencies:
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.2
   workmanager: ^0.10.10
-  # mobile_scanner has no Windows implementation; this decodes images there.
+  # mobile_scanner has no version for Windows and Linux; this reads pictures
+  # everywhere.
   zxing2: ^0.2.4
   # Estimates how fast a password is guessed; carries the lists of common ones.
   zxcvbnm: ^1.1.2

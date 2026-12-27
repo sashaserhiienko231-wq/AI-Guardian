@@ -26,6 +26,11 @@ PICTURES = os.getenv("TEST_PICTURES")
 BROWSERS = os.getenv("TEST_BROWSERS", "chromium,firefox,webkit").split(",")
 QR_SITE = "xn--80ak6aa92e.com"
 QR_ADDRESS = f"https://{QR_SITE}/login"
+PAGES = {
+    "dashboard": "Огляд", "link": "Сканер посилань", "qr": "QR-сканер", "email": "Захист пошти",
+    "password": "Центр паролів", "assistant": "AI-помічник", "learning": "Навчальний центр",
+    "history": "Історія загроз", "settings": "Налаштування",
+}
 # The places that a page may ask besides its own server.
 OUTSIDE = {"api.pwnedpasswords.com"}
 
@@ -207,8 +212,9 @@ def test_both_themes(person):
 @pytest.mark.parametrize("width, height", [(390, 844), (820, 1180), (1920, 1080)])
 def test_every_page_fits(person, width, height):
     me = person(viewport={"width": width, "height": height})
-    for path in ("dashboard", "link", "qr", "email", "password", "assistant", "learn", "history", "settings"):
+    for path, title in PAGES.items():
         me.open(f"/{path}")
+        expect(me.page.get_by_role("heading", name=title, exact=True)).to_be_attached()
         assert me.page.evaluate("document.documentElement.scrollWidth") <= width
         me.picture(f"{width}-{path}")
     assert me.problems == []

@@ -32,7 +32,8 @@ replaces a server that still runs, so the old one does not go on with old code.
 | `DATABASE_URL` | SQLite file | Address of the database. For PostgreSQL as the service shows it: `postgresql://…?sslmode=require` |
 | `API_AUTH_TOKEN` | empty | When set, required for everything except the health checks. One token for all, or [one for each person](#one-token-for-each-person) |
 | `API_PRODUCTION` | `false` | `true` refuses requests while the token is missing and hides `/docs` |
-| `CORS_ORIGINS` | localhost | Web pages that may call the API |
+| `CORS_ORIGINS` | localhost | Web pages of other addresses that may call the API. The page of the server itself needs no entry |
+| `WEB_MEGABYTES_PER_DAY` | 300 | Traffic of the [browser version](BUILD_GUIDE.md#web) in a day, about 70 first visits. Above it the page asks to come back tomorrow; the API goes on |
 | `API_RATE_LIMIT_PER_MINUTE` | 120 | Requests of one client address, counted apart with and without the token |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Address of the reverse proxy; see [Security](SECURITY.md) |
 | `TRUSTED_PROXY_IP` | empty | The same for Docker Compose |

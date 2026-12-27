@@ -69,7 +69,7 @@ Version: $version
 Architecture: $debian
 Maintainer: AI Guardian contributors
 Installed-Size: $(du -sk "$tree/usr" | cut -f 1)
-Depends: libc6 (>= ${glibc#GLIBC_}), libstdc++6, libgtk-3-0, libsecret-1-0
+Depends: libc6 (>= ${glibc#GLIBC_}), libstdc++6, libgtk-3-0, libsecret-1-0, libegl1, libgles2
 Suggests: gnome-keyring
 Section: utils
 Priority: optional
@@ -89,6 +89,8 @@ Release: 1
 Summary: Checks links, messages and QR codes for signs of fraud
 License: MIT
 URL: https://github.com/sashaserhiienko231-wq/AI-Guardian
+# GTK opens these two by name, so rpmbuild does not find them itself.
+Requires: libEGL.so.1()(64bit), libGLESv2.so.2()(64bit)
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 # The parts of the application itself are not packages of the system.
