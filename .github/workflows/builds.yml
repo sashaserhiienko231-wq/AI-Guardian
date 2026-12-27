@@ -1,0 +1,394 @@
+# Builds the application for every system, starts what was built and keeps the files as
+# artifacts. ci.yml calls it when all checks have passed; by hand: Actions, Builds, Run.
+#
+# Nothing here is signed for a store or published: the Android files carry a debug
+# certificate of the runner, the others no certificate at all.
+name: Builds
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SKIP_TESTS: "1"
+  TEST_DEFINES: >-
+    --dart-define=TEST_SERVER=http://127.0.0.1:8000
+    --dart-define=TEST_TOKEN=only-for-the-tests-of-this-project
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-flutter
+      - run: scripts\build_windows.ps1 -SkipTests
+        shell: powershell
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-Guardian-Windows
+          path: build/AI-Guardian-Windows.zip*
+      - name: The unpacked program starts, shows its window and closes
+        run: .github\start_windows.ps1 build\AI-Guardian-Windows.zip pictures\windows.png
+        shell: powershell
+      - uses: ./.github/actions/test-server
+      - run: flutter test integration_test -d windows $env:TEST_DEFINES.Split(" ")
+        shell: powershell
+        working-directory: apps/mobile
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-windows
+          path: pictures
+
+  # Flutter has no own version for these computers, so they run the usual one.
+  windows-arm-start:
+    name: Start on Windows ARM
+    needs: windows
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: AI-Guardian-Windows
+      - run: .github\start_windows.ps1 AI-Guardian-Windows.zip pictures\windows-arm.png
+        shell: powershell
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-windows-arm
+          path: pictures
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86_64, runner: ubuntu-22.04}
+          - {arch: aarch64, runner: ubuntu-22.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev \
+            binutils squashfs-tools rpm curl \
+            xvfb openbox wmctrl imagemagick dbus-x11 gnome-keyring dunst libgl1-mesa-dri libegl1
+      - uses: ./.github/actions/setup-flutter
+      - run: bash scripts/build_linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-Guardian-Linux-${{ matrix.arch }}
+          path: build/AI-Guardian-Linux-*
+      - name: The AppImage starts, shows its window and closes
+        run: xvfb-run -a -s "-screen 0 1366x900x24" bash .github/start_linux.sh "build/AI-Guardian-Linux-${{ matrix.arch }}.AppImage" "pictures/linux-${{ matrix.arch }}-appimage.png"
+      - uses: ./.github/actions/test-server
+      - name: The application works with the services of a Linux desktop
+        working-directory: apps/mobile
+        run: |
+          xvfb-run -a -s "-screen 0 1366x900x24" dbus-run-session -- bash -c '
+            echo -n test | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            openbox & dunst &
+            flutter test integration_test -d linux $TEST_DEFINES'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-linux-${{ matrix.arch }}
+          path: pictures
+
+  linux-packages:
+    name: Package in ${{ matrix.system }}
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["debian:12", "ubuntu:24.04", "fedora:latest"]
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.system }}
+      # The keyring of a desktop does not start with the limits of a container.
+      options: --privileged
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: AI-Guardian-Linux-x86_64
+      - name: Install
+        run: |
+          if command -v dnf; then
+            dnf install -qy ./AI-Guardian-Linux-x86_64.rpm \
+              xorg-x11-server-Xvfb xauth openbox wmctrl ImageMagick dbus-x11 gnome-keyring mesa-dri-drivers
+          else
+            apt-get update -q
+            DEBIAN_FRONTEND=noninteractive apt-get install -qy ./AI-Guardian-Linux-x86_64.deb \
+              xvfb xauth openbox wmctrl imagemagick dbus-x11 gnome-keyring libgl1-mesa-dri libegl1
+          fi
+          test -x /usr/bin/ai-guardian
+          test -f /usr/share/applications/com.aiguardian.desktop.desktop
+      - name: The installed program starts, shows its window and closes
+        run: xvfb-run -a -s "-screen 0 1366x900x24" bash .github/start_linux.sh ai-guardian "pictures/$(echo '${{ matrix.system }}' | tr ':.' '--').png"
+      - name: Remove
+        run: |
+          if command -v dnf; then dnf remove -qy ai-guardian; else apt-get remove -qy ai-guardian; fi
+          test ! -e /usr/bin/ai-guardian
+          test ! -e /usr/lib/ai-guardian
+      - id: name
+        if: always()
+        run: echo "name=$(echo '${{ matrix.system }}' | tr ':.' '--')" >> "$GITHUB_OUTPUT"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ steps.name.outputs.name }}
+          path: pictures
+
+  macos:
+    name: macOS
+    # GitHub has more free Intel computers, and each kind builds for both.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-flutter
+      - run: bash scripts/build_macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-Guardian-macOS
+          path: build/AI-Guardian-macOS.dmg*
+      - uses: ./.github/actions/test-server
+      - run: flutter test integration_test -d macos $TEST_DEFINES
+        working-directory: apps/mobile
+      - name: Changes that the tools made to the projects
+        if: always()
+        run: |
+          mkdir -p pictures
+          git status --short > pictures/changes.txt
+          git add -A apps/mobile/macos apps/mobile/ios
+          git diff --cached --binary > pictures/macos.patch
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-macos-build
+          path: pictures
+
+  macos-start:
+    name: Start on ${{ matrix.runner }}
+    needs: macos
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: AI-Guardian-macOS
+      - name: The program from the disk image starts and closes
+        run: bash .github/start_macos.sh AI-Guardian-macOS.dmg "pictures/${{ matrix.runner }}.png"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ matrix.runner }}
+          path: pictures
+
+  ios:
+    name: iPhone and iPad
+    runs-on: macos-15-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-flutter
+      - run: bash scripts/build_ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-Guardian-iOS
+          path: build/AI-Guardian-iOS*
+      - uses: ./.github/actions/test-server
+      - name: The application works in the simulators of an iPhone and an iPad
+        run: bash .github/start_ios.sh
+      - name: Changes that the tools made to the project
+        if: always()
+        run: |
+          mkdir -p pictures
+          git status --short > pictures/changes.txt
+          git add -A apps/mobile/macos apps/mobile/ios
+          git diff --cached --binary > pictures/ios.patch
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-ios
+          path: pictures
+
+  android:
+    name: Android
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: ./.github/actions/setup-flutter
+      - run: scripts\build_android.ps1 -SkipTests
+        shell: powershell
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-Guardian-Android
+          path: build/AI-Guardian-Android.a*
+
+  android-start:
+    name: Android ${{ matrix.api }}
+    needs: android
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 24, target: default}
+          - {api: 36, target: google_apis}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: ./.github/actions/setup-flutter
+      - uses: ./.github/actions/test-server
+      - uses: actions/download-artifact@v4
+        with:
+          name: AI-Guardian-Android
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.target }}
+          profile: pixel_6
+          disable-animations: true
+          script: bash .github/start_android.sh ${{ matrix.api }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-android-${{ matrix.api }}
+          path: pictures
+
+  web:
+    name: Browsers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-flutter
+      - run: bash scripts/build_web.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-Guardian-Web
+          path: build/AI-Guardian-Web.zip*
+      - uses: ./.github/actions/test-server
+      - run: |
+          python -m pip install --quiet pytest playwright segno
+          python -m playwright install --with-deps firefox webkit
+          google-chrome --version
+          microsoft-edge --version
+      - run: python -m pytest -q apps/mobile/integration_test/browser_test.py
+        env:
+          TEST_SERVER: http://127.0.0.1:8000
+          TEST_TOKEN: only-for-the-tests-of-this-project
+          TEST_PICTURES: pictures
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-browsers
+          path: pictures
+
+  safari:
+    name: Safari
+    needs: web
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: AI-Guardian-Web
+      - run: unzip -q AI-Guardian-Web.zip -d backend/web
+      - uses: ./.github/actions/test-server
+      - run: |
+          mkdir -p pictures
+          sudo safaridriver --enable
+          python .github/start_safari.py http://127.0.0.1:8000 pictures/safari-mac.png
+      - name: A finger and the keyboard in the Safari of an iPhone
+        run: |
+          curl -sSfLO https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 --check
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          (cd .github/safari && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate)
+          phone=$(xcrun simctl list devices available | grep '^ *iPhone' | grep -oE '[0-9A-F-]{36}' | head -1)
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" -b > /dev/null
+          # The keyboard of the computer would keep the one of the iPhone away.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          TEST_RUNNER_SERVER=http://127.0.0.1:8000 TEST_RUNNER_PICTURES="$PWD/pictures" xcodebuild test -quiet \
+            -project .github/safari/SafariTest.xcodeproj -scheme SafariTest -destination "id=$phone"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-safari
+          path: pictures
+
+  files:
+    name: Files
+    needs: [windows, linux, macos, ios, android, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: AI-Guardian-*
+          path: files
+          merge-multiple: true
+      - name: Check the fingerprints
+        working-directory: files
+        run: |
+          for sum in *.sha256; do sha256sum --check --quiet "$sum"; done
+          cat *.sha256 > SHA256SUMS.txt
+          {
+            echo "| File | MB | SHA-256 |"
+            echo "|---|---:|---|"
+            while read -r sum name; do
+              echo "| $name | $(( $(stat -c %s "$name") / 1000000 )) | \`$sum\` |"
+            done < SHA256SUMS.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: No build holds a key, a password or a private address
+        working-directory: files
+        run: |
+          sudo apt-get install -qy p7zip-full > /dev/null
+          for file in *.zip *.tar.gz *.apk *.aab *.ipa *.deb *.rpm *.dmg; do
+            [ -e "$file" ] || continue
+            7z x -y -bso0 -bsp0 "$file" "-o../unpacked/$file" || echo "7z could not read all of $file"
+          done
+          find ../unpacked -name '*.tar' -execdir 7z x -y -bso0 -bsp0 {} \;
+          find ../unpacked -type f | wc -l
+          if grep -rlaE 'GOCSPX-[A-Za-z0-9_-]{20}|AIza[A-Za-z0-9_-]{35}|npg_[A-Za-z0-9]{12}|postgres(ql)?://[a-z]+:[^ ]+@|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY' ../unpacked; then
+            echo "One of the files above holds a secret." >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHA256SUMS
+          path: files/SHA256SUMS.txt

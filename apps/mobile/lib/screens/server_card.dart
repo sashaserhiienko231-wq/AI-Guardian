@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,9 +24,7 @@ class ServerCard extends ConsumerStatefulWidget {
 }
 
 class _ServerCardState extends ConsumerState<ServerCard> {
-  late final _address = TextEditingController(
-    text: ref.read(serverProvider).url,
-  );
+  late final _address = TextEditingController(text: _knownAddress);
   late final _token = TextEditingController(
     text: ref.read(serverProvider).token,
   );
@@ -41,6 +40,11 @@ class _ServerCardState extends ConsumerState<ServerCard> {
   void initState() {
     super.initState();
     _address.addListener(_addressChanged);
+  }
+
+  String get _knownAddress {
+    final url = ref.read(serverProvider).url;
+    return url.isEmpty ? suggestedServer : url;
   }
 
   /// Divides a pasted invitation at once, so that the token is not left visible.
@@ -132,7 +136,12 @@ class _ServerCardState extends ConsumerState<ServerCard> {
   Future<void> _copyKey() async {
     await ref.read(passwordClipboardProvider).copy(_key.text);
     if (!mounted) return;
-    showNotice(context, widget.strings.personalKeyCopied, icon: AppIcons.check);
+    final strings = widget.strings;
+    showNotice(
+      context,
+      kIsWeb ? strings.personalKeyCopiedInBrowser : strings.personalKeyCopied,
+      icon: AppIcons.check,
+    );
   }
 
   Future<void> _deleteData() async {
@@ -183,7 +192,7 @@ class _ServerCardState extends ConsumerState<ServerCard> {
   }
 
   void _clearFields() {
-    _address.clear();
+    _address.text = _knownAddress;
     _token.clear();
     _addressError = null;
     _outcome = null;
@@ -227,7 +236,7 @@ class _ServerCardState extends ConsumerState<ServerCard> {
               label: strings.serverToken,
               helper:
                   '${strings.serverTokenHint}. '
-                  '${strings.serverTokenStorage}',
+                  '${kIsWeb ? strings.serverTokenInBrowser : strings.serverTokenStorage}',
               icon: AppIcons.keyRound,
               mono: true,
               secret: true,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -12,12 +13,25 @@ import 'package:flutter/widgets.dart';
 class PasswordClipboard with WidgetsBindingObserver {
   static const delay = Duration(seconds: 60);
   static const _retry = Duration(seconds: 5);
+  static const _channel = MethodChannel('ai_guardian/clipboard');
 
   String? _password;
   Timer? _timer;
 
   Future<void> copy(String password) async {
+    // Apple asks the person when a program reads what another one has copied,
+    // so its own clipboard gets the order to forget the password.
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS)) {
+      return _channel.invokeMethod<void>('copySecret', {
+        'text': password,
+        'seconds': delay.inSeconds,
+      });
+    }
     await Clipboard.setData(ClipboardData(text: password));
+    // A browser asks too, and lets a page write only after a click.
+    if (kIsWeb) return;
     if (_password == null) WidgetsBinding.instance.addObserver(this);
     _password = password;
     _timer?.cancel();

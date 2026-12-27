@@ -6,9 +6,11 @@ import 'package:ai_guardian/app/learning_progress.dart';
 import 'package:ai_guardian/app/providers.dart';
 import 'package:ai_guardian/app/server_history.dart';
 import 'package:ai_guardian/screens/lesson_card.dart';
+import 'package:ai_guardian/screens/scan_result.dart';
 import 'package:ai_guardian/services/api_client.dart';
 import 'package:ai_guardian/services/history_analytics.dart';
 import 'package:ai_guardian/services/lessons.dart';
+import 'package:ai_guardian/services/password_clipboard.dart';
 import 'package:ai_guardian/services/scan_report.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -135,6 +137,37 @@ void main() {
         }, variant: TargetPlatformVariant.only(platform));
       }
     }
+
+    desktopTest('without animations every part can still grow', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await (await TestApp.create()).pump(tester);
+      var opened = 0;
+      for (final path in pagePaths) {
+        await goTo(tester, path);
+        final parts = find.byType(Disclosure);
+        for (var i = 0; i < parts.evaluate().length; i++) {
+          await tapVisible(
+            tester,
+            find
+                .descendant(of: parts.at(i), matching: find.byType(InkWell))
+                .first,
+          );
+          opened++;
+          expectNoErrors(tester, '$path, part $i');
+        }
+      }
+      expect(opened, isPositive);
+      await goTo(tester, '/link');
+      await tester.enterText(find.byType(TextField).first, 'example.com');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.byType(ScanResultCard), findsOneWidget);
+      expectNoErrors(tester, 'the result of a check');
+    });
 
     desktopTest('the whole navigation works with the keyboard alone', (
       tester,
@@ -708,7 +741,7 @@ void main() {
     }
   });
 
-  group('the title bar of Windows', () {
+  group('the title bar', () {
     const channel = MethodChannel('ai_guardian/window');
     final calls = <Map<Object?, Object?>>[];
     setUp(() {
@@ -728,13 +761,13 @@ void main() {
       'follows the theme of the application',
       (tester) async {
         await (await TestApp.create()).pump(tester);
-        final windows = defaultTargetPlatform == TargetPlatform.windows;
-        expect(calls, hasLength(windows ? 1 : 0));
+        final computer = defaultTargetPlatform != TargetPlatform.android;
+        expect(calls, hasLength(computer ? 1 : 0));
         await tester.tap(find.byTooltip('Світла тема'));
         await tester.pumpAndSettle();
         expect(
           [for (final call in calls) call['background']],
-          windows
+          computer
               ? [
                   GuardianPalette.dark.canvas.toARGB32(),
                   GuardianPalette.light.canvas.toARGB32(),
@@ -744,7 +777,79 @@ void main() {
       },
       variant: const TargetPlatformVariant({
         TargetPlatform.windows,
+        TargetPlatform.macOS,
+        TargetPlatform.linux,
         TargetPlatform.android,
+      }),
+    );
+  });
+
+  group('what a system can do', () {
+    testWidgets(
+      'decides about the camera, the clipboard and the processes',
+      (tester) async {
+        MobileScannerPlatform.instance = FakeCamera();
+        final system = defaultTargetPlatform;
+        final phone =
+            system == TargetPlatform.android || system == TargetPlatform.iOS;
+        final app = await TestApp.create();
+        await app.pump(tester, size: const Size(1366, 900));
+        expect(
+          find.text('Перевірка процесів'),
+          phone ? findsNothing : findsOneWidget,
+        );
+
+        await goTo(tester, '/qr');
+        final camera = phone || system == TargetPlatform.macOS;
+        expect(find.text('Камера'), camera ? findsOneWidget : findsNothing);
+        // Only a phone starts the camera without a question.
+        expect(
+          find.byType(MobileScanner),
+          phone ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.textContaining('коди зчитуються із зображень'),
+          camera ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.text('Вставити зображення'),
+          phone ? findsNothing : findsOneWidget,
+        );
+
+        await goTo(tester, '/processes');
+        expect(
+          find.text('Ця перевірка працює лише на комп’ютерах'),
+          phone ? findsOneWidget : findsNothing,
+        );
+        expectNoErrors(tester, '$system');
+      },
+      variant: TargetPlatformVariant.all(excluding: {TargetPlatform.fuchsia}),
+    );
+
+    testWidgets(
+      'an Apple system forgets a copied password by itself',
+      (tester) async {
+        const channel = MethodChannel('ai_guardian/clipboard');
+        final calls = <MethodCall>[];
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final clipboard = PasswordClipboard();
+        await clipboard.copy('three-made-up-words');
+        expect(calls.single.method, 'copySecret');
+        expect(calls.single.arguments, {
+          'text': 'three-made-up-words',
+          'seconds': 60,
+        });
+        // No timer may be left that would read the clipboard later.
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.iOS,
+        TargetPlatform.macOS,
       }),
     );
   });

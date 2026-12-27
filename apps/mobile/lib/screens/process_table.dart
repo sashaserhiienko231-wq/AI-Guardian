@@ -204,7 +204,7 @@ class _ProcessTableState extends State<ProcessTable> {
             child: Row(
               children: [
                 Expanded(
-                  child: SelectableText(
+                  child: CopyableText(
                     process.path,
                     style: context.text.bodyMedium?.mono,
                   ),

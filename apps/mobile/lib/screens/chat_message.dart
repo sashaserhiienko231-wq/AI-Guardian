@@ -104,7 +104,7 @@ class _Question extends StatelessWidget {
         ),
         child: Semantics(
           label: strings.userIdentity,
-          child: SelectableText(message.text, style: context.text.bodyLarge),
+          child: CopyableText(message.text, style: context.text.bodyLarge),
         ),
       ),
     ),

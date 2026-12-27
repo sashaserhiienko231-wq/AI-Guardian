@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +31,15 @@ class AppShell extends ConsumerWidget {
     LogicalKeyboardKey.digit0,
   ];
 
+  /// Ctrl, or Command on a Mac, with a digit opens a page.
+  static SingleActivator? shortcut(int index) => index < _digits.length
+      ? SingleActivator(
+          _digits[index],
+          control: defaultTargetPlatform != TargetPlatform.macOS,
+          meta: defaultTargetPlatform == TargetPlatform.macOS,
+        )
+      : null;
+
   final String location;
   final Widget child;
 
@@ -46,9 +56,7 @@ class AppShell extends ConsumerWidget {
         child: CallbackShortcuts(
           bindings: {
             for (final (index, item) in destinations.indexed)
-              if (index < _digits.length)
-                SingleActivator(_digits[index], control: true): () =>
-                    context.go(item.path),
+              ?shortcut(index): () => context.go(item.path),
           },
           child: Focus(
             autofocus: true,
@@ -140,7 +148,19 @@ class _PhoneFrame extends ConsumerWidget {
         ],
         shape: Border(bottom: BorderSide(color: palette.outline)),
       ),
-      body: SafeArea(top: false, bottom: false, child: child),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: _SwipeBack(
+          onBack:
+              selected < 0 &&
+                  !kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.iOS
+              ? () => context.go(AppShell.home)
+              : null,
+          child: child,
+        ),
+      ),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
           border: Border(top: BorderSide(color: palette.outline)),
@@ -209,6 +229,39 @@ class _PhoneFrame extends ConsumerWidget {
     );
     if (path != null && context.mounted) context.go(path);
   }
+}
+
+/// An iPhone has no button for going back; people swipe from the left edge instead.
+class _SwipeBack extends StatelessWidget {
+  const _SwipeBack({required this.onBack, required this.child});
+
+  /// Null on a page with nothing to go back to.
+  final VoidCallback? onBack;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      child,
+      if (onBack case final back?)
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: 20,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            excludeFromSemantics: true,
+            onHorizontalDragEnd: (drag) {
+              if (drag.localPosition.dx > 100 || drag.primaryVelocity! > 400) {
+                back();
+              }
+            },
+          ),
+        ),
+    ],
+  );
 }
 
 class _Sidebar extends ConsumerWidget {

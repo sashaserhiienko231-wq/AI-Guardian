@@ -2,11 +2,14 @@
 
 ## Use the application
 
-- Windows: extract `build\AI-Guardian-Windows.zip` and open `ai_guardian.exe`.
-- Android: copy `build\AI-Guardian-Android.apk` to the phone and open it.
+- Windows: extract `AI-Guardian-Windows.zip` and open `ai_guardian.exe`.
+- Mac: open `AI-Guardian-macOS.dmg` and drag the program to Applications.
+- Linux: open the `.AppImage`, or install the `.deb` or the `.rpm`.
+- Android and Chromebook: copy `AI-Guardian-Android.apk` to the device and open it.
+- iPhone, iPad, and everything else: open the address of the server in the browser.
 
 Links, messages, QR codes, passwords, and lessons work without a server.
-[Installation](INSTALLATION.md) has the details.
+[Installation](INSTALLATION.md) tells where the files are and has the details.
 
 ## Add your own server
 
@@ -16,7 +19,7 @@ scripts\start_backend.ps1
 ```
 
 Open `http://127.0.0.1:8000/docs` to see the API, then enter
-`http://127.0.0.1:8000` in the settings of the Windows application.
+`http://127.0.0.1:8000` in the settings of the application on the same computer.
 [Configuration](CONFIGURATION.md) explains tokens, a phone in the same network,
 and the providers. In short:
 
@@ -48,3 +51,5 @@ scripts\run_all_tests.ps1
 scripts\build_android.ps1
 scripts\build_windows.ps1
 ```
+
+The other systems are in the [Build guide](BUILD_GUIDE.md).

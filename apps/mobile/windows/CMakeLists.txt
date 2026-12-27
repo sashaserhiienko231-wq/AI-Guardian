@@ -57,6 +57,10 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# Only Android uses the bridge to Java, and it would ask for a Java that a computer
+# may not have.
+list(FILTER PLUGIN_BUNDLED_LIBRARIES EXCLUDE REGEX "TARGET_FILE:jni>")
+
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can

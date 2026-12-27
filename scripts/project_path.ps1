@@ -68,3 +68,27 @@ function Invoke-Checked {
         throw "'$Program $($Arguments -join ' ')' failed with exit code $LASTEXITCODE."
     }
 }
+
+# Works in the folder of the application.
+function Initialize-Flutter {
+    param([switch]$SkipTests)
+
+    if (-not (Get-Command flutter -ErrorAction SilentlyContinue)) {
+        throw "Flutter is missing. Install Flutter 3.41.5: https://docs.flutter.dev/install"
+    }
+    Invoke-Checked flutter @("--version")
+    Invoke-Checked flutter @("pub", "get")
+    if ($SkipTests) { Write-Host "The tests are left out (-SkipTests)."; return }
+    Invoke-Checked flutter @("analyze")
+    Invoke-Checked flutter @("test")
+}
+
+# Prints the size and the fingerprint of a finished file and keeps the latter.
+function Write-Fingerprint {
+    param([Parameter(Mandatory)][string]$File)
+
+    $hash = (Get-FileHash $File -Algorithm SHA256).Hash.ToLower()
+    $name = Split-Path $File -Leaf
+    [System.IO.File]::WriteAllText("$((Get-Item $File).FullName).sha256", "$hash  $name`n")
+    Write-Host ("{0}  {1:N1} MB  SHA-256: {2}" -f $File, ((Get-Item $File).Length / 1MB), $hash)
+}

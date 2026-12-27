@@ -6,8 +6,14 @@
   5 of the 40 characters of a SHA-1 hash, with padding, and compares the rest itself. If
   the service does not answer, the application says so and never "no leaks".
 - The key of the mailbox is random and kept by the same protected storage as the token.
-- The access token is kept by DPAPI on Windows and by Android Keystore on Android.
-  It is not part of the build and not written to the settings file.
+- The access token is kept by Data Protection on Windows, the Keychain on macOS and iOS, the
+  Secret Service (GNOME Keyring, KWallet) on Linux, and Android Keystore on Android. On an iPhone
+  it stays on this device and out of backups. It is not part of the build and not written to the
+  settings file. Without the store the application says that the token could not be saved.
+- **A browser has no protected storage.** The token and the personal key are encrypted, but the key
+  lies next to them, so a program with access to the browser profile can read them. Every page of
+  the same address could too; the server hands out only this application. The settings say so. Use a
+  token in a browser only on your own device.
 - The server address must use HTTPS. HTTP is accepted only for this computer and
   private networks. Redirects are not followed, so the token cannot be forwarded.
 - A link opens only after a tap. A suspicious or unknown one needs a confirmation
@@ -17,10 +23,13 @@
   there. A phone lets an application read the clipboard only while it is open, so on
   Android this happens when you return to it. If it is closed instead, the password
   stays. The clipboard history of Windows (Win+V), when it is on, keeps its own copy.
-- Only one copy of the Windows application runs at a time, so two windows cannot
-  overwrite each other's history.
-- The Windows process review is manual and read-only. It looks at locations and
-  names, can list legitimate software, and is not a malware verdict.
+- Only one copy of the application runs at a time on Windows and Linux, so two windows cannot
+  overwrite each other's history. macOS and phones do not start a second one.
+- The process review on Windows, macOS, and Linux is manual and read-only. It looks at locations
+  and names, can list legitimate software, and is not a malware verdict. Programs that the system
+  hides are counted and named as such.
+- The Mac application does not run in the sandbox of the App Store, because the sandbox hides the
+  running programs. It is signed with the protected runtime when a certificate is there.
 
 ## Server
 

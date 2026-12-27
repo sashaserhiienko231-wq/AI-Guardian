@@ -11,12 +11,26 @@ internet: the leak check of a password, and only after you press its button.
 - The history is a file on the device. It keeps the site name or the sender domain,
   the signs, the score, and the time, but not the full address, the text of a
   message, or the content of a QR code.
-- The Windows process review reads the names and paths of running programs, shows
-  them, and stores nothing.
+- The process review on Windows, macOS, and Linux reads the names and paths of running
+  programs, shows them, and stores nothing.
 - Pictures with QR codes are read on the device. The camera is on only while the
   scanner looks for a code. The usage reports of the barcode library are removed
   from the Android application.
-- Android backups do not include the data of the application.
+- Android backups do not include the data of the application. On an iPhone the token and the
+  personal key stay out of backups, but the history is part of them.
+
+## In a browser
+
+The same application runs in the page. The checks, the passwords, and the pictures stay in the
+browser until you connect a server.
+
+- The history, the settings, and the token are in the storage of this browser profile. Everybody
+  who uses the profile sees them, and they disappear with the data of the browser.
+- The page comes from the server, so its owner and the hosting service see your IP address and when
+  you open the page.
+- Letters that the application does not have, for example Chinese ones or emoji, are fetched from
+  `fonts.gstatic.com`. Google then sees the IP address and which set of letters was needed, not the
+  text. Nothing else comes from other sites.
 
 ## With your own server
 

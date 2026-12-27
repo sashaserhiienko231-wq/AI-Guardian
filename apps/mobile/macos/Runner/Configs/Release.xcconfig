@@ -1,2 +1,6 @@
 #include "../../Flutter/Flutter-Release.xcconfig"
 #include "Warnings.xcconfig"
+
+// Without a certificate Xcode adds the right for debuggers, get-task-allow. With it
+// another program of the same person can read the memory, and in it the server token.
+CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO

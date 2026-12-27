@@ -17,17 +17,44 @@ import 'package:ai_guardian/services/password_tools.dart';
 import 'package:ai_guardian/services/qr_image.dart';
 import 'package:ai_guardian/services/scan_report.dart';
 import 'package:ai_guardian/services/scan_service.dart';
+import 'package:ai_guardian/services/secret_store.dart';
 import 'package:ai_guardian/services/security_engine.dart';
 import 'package:ai_guardian/services/settings_file.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'a secret that a Mac refuses to delete counts only if it stays',
+    () async {
+      const channel = MethodChannel(
+        'plugins.it_nomads.com/flutter_secure_storage',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      var exists = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'containsKey') return exists;
+        throw PlatformException(code: 'Unexpected security result code');
+      });
+
+      await const SystemSecretStore().write('');
+      exists = true;
+      await expectLater(
+        const SystemSecretStore().write(''),
+        throwsA(isA<PlatformException>()),
+      );
+    },
+  );
 
   group('device history', () {
     late Directory folder;
@@ -77,6 +104,43 @@ void main() {
       expect(history.length, 0);
       expect(reported, 1);
       expect(File('${file.path}.damaged').existsSync(), isTrue);
+    });
+
+    group('in a browser', () {
+      late SharedPreferences storage;
+      setUp(() async {
+        SharedPreferences.setMockInitialValues({});
+        storage = await SharedPreferences.getInstance();
+      });
+
+      test('survives a restart, also with two open tabs', () async {
+        final first = await DeviceHistory.inBrowser(storage);
+        final second = await DeviceHistory.inBrowser(storage);
+        await first.add(report('https://first.example'));
+        await Future.wait([
+          second.add(report('https://second.example')),
+          second.add(report('https://third.example')),
+        ]);
+        await first.remove(first.recent(1).single.id);
+
+        final reopened = await DeviceHistory.inBrowser(storage);
+        expect(reopened.recent(9).map((item) => item.target), [
+          'third.example',
+          'second.example',
+        ]);
+        expect(first.length, 2);
+      });
+
+      test('a damaged text is kept aside', () async {
+        await storage.setString('history', '{"scans": [');
+        final reporter = FlutterError.onError;
+        FlutterError.onError = (_) {};
+        final history = await DeviceHistory.inBrowser(storage);
+        FlutterError.onError = reporter;
+        await history.add(report('https://new.example'));
+        expect((await DeviceHistory.inBrowser(storage)).length, 1);
+        expect(storage.getString('history.damaged'), '{"scans": [');
+      });
     });
 
     for (final (name, content) in [

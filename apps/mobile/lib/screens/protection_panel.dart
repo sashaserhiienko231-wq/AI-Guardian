@@ -780,7 +780,7 @@ class _SetupStep extends StatelessWidget {
             ),
           ),
         ),
-        Expanded(child: SelectableText(text, style: context.text.bodyMedium)),
+        Expanded(child: CopyableText(text, style: context.text.bodyMedium)),
       ],
     ),
   );

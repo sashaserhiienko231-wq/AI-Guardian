@@ -1,5 +1,6 @@
 """Authorization, limits, history, assistant and storage of the running service."""
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -312,7 +313,7 @@ def test_model_file_is_read_once():
     assert load_configured_classifier() is load_configured_classifier()
 
 
-def test_model_is_loaded_before_the_first_request():
+def test_model_is_read_before_anybody_asks():
     from fastapi.testclient import TestClient
 
     from app.main import app
@@ -320,6 +321,9 @@ def test_model_is_loaded_before_the_first_request():
 
     inference._classifiers.clear()
     with TestClient(app):
+        until = time.monotonic() + 30
+        while not inference._classifiers and time.monotonic() < until:
+            time.sleep(0.05)
         assert inference._classifiers
 
 

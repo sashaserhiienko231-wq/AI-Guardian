@@ -125,6 +125,8 @@ function Test-Server([string]$Url, [string]$Version) {
     }
     $ready = Invoke-RestMethod "$Url/ready" -TimeoutSec 60
     if ($ready.components.database -ne "ready") { throw "$Url/ready reports a problem with the database." }
+    $page = Invoke-RestMethod "$Url/version.json" -TimeoutSec 60
+    if ($page.version -ne $Version) { throw "$Url does not hand out the browser version $Version." }
     $code = 200
     try { Invoke-RestMethod "$Url/api/v1/session" -TimeoutSec 60 | Out-Null }
     catch { $code = [int]$_.Exception.Response.StatusCode }

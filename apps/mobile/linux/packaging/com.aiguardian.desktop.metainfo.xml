@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.aiguardian.desktop</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>AI Guardian</name>
+  <summary>Checks links, messages and QR codes for signs of fraud</summary>
+  <summary xml:lang="uk">Перевіряє посилання, повідомлення та QR-коди на ознаки шахрайства</summary>
+  <description>
+    <p>AI Guardian explains which signs of fraud a link, a message, a QR code or a password has and what to do next. Checks work without a server and without the internet.</p>
+    <p xml:lang="uk">AI Guardian пояснює, які ознаки шахрайства має посилання, повідомлення, QR-код чи пароль і що робити далі. Перевірки працюють без сервера та без інтернету.</p>
+  </description>
+  <launchable type="desktop-id">com.aiguardian.desktop.desktop</launchable>
+  <url type="homepage">https://github.com/sashaserhiienko231-wq/AI-Guardian</url>
+  <url type="bugtracker">https://github.com/sashaserhiienko231-wq/AI-Guardian/issues</url>
+  <developer id="com.aiguardian">
+    <name>AI Guardian contributors</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

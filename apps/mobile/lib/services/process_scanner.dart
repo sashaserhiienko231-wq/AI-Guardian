@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'process_rules.dart';
 import 'scan_report.dart';
 
 /// Why a process stands out. The names match the codes of the Windows runner.
@@ -15,15 +16,24 @@ class RunningProcess {
     required this.reasons,
   });
 
-  factory RunningProcess.fromMap(Map<Object?, Object?> value) => RunningProcess(
-    processId: value['pid']! as int,
-    name: value['name']! as String,
-    path: value['path']! as String,
-    reasons: [
-      for (final reason in value['reasons']! as List<Object?>)
-        ProcessReason.values.byName(reason! as String),
-    ],
-  );
+  /// Only the Windows runner sends reasons; for macOS the [rules] find them.
+  factory RunningProcess.fromMap(
+    Map<Object?, Object?> value, [
+    ProcessRules? rules,
+  ]) {
+    final path = value['path']! as String;
+    return RunningProcess(
+      processId: value['pid']! as int,
+      name: value['name']! as String,
+      path: path,
+      reasons:
+          rules?.check(path) ??
+          [
+            for (final reason in value['reasons']! as List<Object?>)
+              ProcessReason.values.byName(reason! as String),
+          ],
+    );
+  }
 
   final int processId;
   final String name;
@@ -35,7 +45,7 @@ class RunningProcess {
   bool get isSuspicious => reasons.isNotEmpty;
 
   String get folder {
-    final end = path.lastIndexOf(r'\');
+    final end = path.lastIndexOf(RegExp(r'[\\/]'));
     return end < 0 ? path : path.substring(0, end);
   }
 
@@ -57,10 +67,10 @@ class ProcessScanReport {
     required this.finishedAt,
   });
 
-  /// Everything that Windows allowed to look at.
+  /// Everything that the system allowed to look at.
   final List<RunningProcess> processes;
 
-  /// Programs of the system that Windows hides from other programs.
+  /// Programs of the system that it hides from other programs.
   final int unreadable;
   final DateTime finishedAt;
 
@@ -74,23 +84,33 @@ class ProcessScanner {
 
   static const _channel = MethodChannel('ai_guardian/process_scanner');
 
+  /// Phones and browsers do not show other programs to anybody.
   static bool get isSupported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+      !kIsWeb &&
+      const {
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+        TargetPlatform.linux,
+      }.contains(defaultTargetPlatform);
 
   Future<ProcessScanReport> scan() async {
+    final rules = defaultTargetPlatform == TargetPlatform.windows
+        ? null
+        : await ProcessRules.ofThisDevice();
+    if (rules != null && !rules.mac) return scanLinux(rules);
     final value = await _channel.invokeMapMethod<Object?, Object?>(
       'scanProcesses',
     );
     if (value == null) {
       throw PlatformException(
         code: 'invalid_process_scan',
-        message: 'Windows returned no process scan result.',
+        message: 'The system returned no process scan result.',
       );
     }
     return ProcessScanReport(
       processes: [
         for (final item in value['processes']! as List<Object?>)
-          RunningProcess.fromMap(item! as Map<Object?, Object?>),
+          RunningProcess.fromMap(item! as Map<Object?, Object?>, rules),
       ],
       unreadable: value['unreadable']! as int,
       finishedAt: DateTime.now(),
