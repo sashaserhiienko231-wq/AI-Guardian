@@ -1,6 +1,7 @@
 """The server on the internet: personal tokens, a database that is away, and the files for Google Cloud."""
 import re
 import threading
+import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -129,9 +130,8 @@ def test_the_server_starts_without_the_database_and_opens_it_later(monkeypatch, 
     monkeypatch.setattr(main, "_PATIENCE_SECONDS", 0.01)
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
-        for _ in range(100):
-            if len(attempts) == 3:
-                break
+        until = time.monotonic() + 10
+        while len(attempts) < 3 and time.monotonic() < until:
             client.get("/health")
     assert len(attempts) == 3 and "connection refused" in caplog.text
 
