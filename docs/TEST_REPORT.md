@@ -133,14 +133,19 @@ Found on 27 December and not corrected yet:
 
 - when the connection breaks while `cloud_people.ps1` shuts somebody out, the server still accepts
   this person, but the next call of the script says that there is no such person. An invitation
-  that was interrupted in the same way is copied, although the server does not know it
-- a check of the mailbox may last longer than the 2 minutes that Cloud Run allows, when Gemini is
-  slow and explains three messages. Then the result can be lost, and the program checks again
+  that was interrupted in the same way is copied, although the server does not know it. The same
+  happens after a new version of the server that did not start: the script does not notice it
+- a check of the mailbox may last longer than the 2 minutes that Cloud Run allows, when Gemini
+  explains three messages and is slower than today (22 to 25 seconds for each). Then the result can
+  be lost, and the program checks again
 - when the connection is lost, the overview and the labels of the link page show the sources as
   working until the next regular test, in the cloud for up to 30 minutes. The result of a check
   itself says that the server took no part
 - a new empty database that appears after the start of the server has no tables for some seconds:
-  requests get HTTP 500 instead of 503
+  requests get HTTP 500 instead of 503. When the tables cannot be created at all, `/ready` still
+  says that the database is ready, and the log does not name the reason
+- the data of a person who was shut out stays: the history for up to a year, the record of the
+  mailbox for 90 days. The instructions do not say so
 
 ## Speed and size of the new design
 

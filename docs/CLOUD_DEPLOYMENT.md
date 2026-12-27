@@ -147,7 +147,7 @@ is an editor of the project.
 | `database-url` | Address of the database with its password | First **Reset password** in Neon |
 | `gemini-api-key` | From `GEMINI_API_KEY` in `.env` | |
 | `google-safe-browsing-api-key` | From `GOOGLE_SAFE_BROWSING_API_KEY` in `.env` | |
-| `google-client-secret` | Own secret of the cloud, not the one of your computer | Delete the old one in the OAuth client |
+| `google-client-secret` | Secret of the OAuth client. The server on your computer uses the same one | Put the new one into `.env` too, then delete the old one in the OAuth client |
 | `mail-token-key` | Encrypts the permissions of Gmail | Everybody connects Gmail again |
 
 ```powershell
