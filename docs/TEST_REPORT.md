@@ -68,6 +68,7 @@ internet on 27 December 2026. Nothing in this section is a stand-in.
 | Restart | The history and the lessons were still there after three new versions had started |
 | Shutting a person out | Their token was refused at once, the tokens of the others went on working |
 | Redirect address | The real sign-in page of Google accepts it and refuses another one |
+| Client secret | Google accepts it: a request with an invented sign-in code was refused only because of the code |
 | Log of Google | 1,164 entries searched for 25 values: no secret, token, personal key, checked address, or sign-in code |
 | Memory | About 330 of 512 MB |
 | First answer after a pause | 18.6 seconds after 17 minutes without a request, because the server and the database had been asleep. The next answers: 0.25 to 0.35 seconds |
@@ -91,6 +92,10 @@ The released Android program on a virtual phone with Android 16: it divided an i
 address and the token and reached the server over HTTPS. The token was an invented one, so the
 server refused it, and the program said exactly that. The address was still there after a restart,
 and a forged address of PayPal was recognised without the server: critical risk.
+
+The run on the virtual phone, the start without an installation, and the two copies used builds of
+the same day from before the last small change of the address field and its messages. Repeated with
+the final builds: the start, the pasted message, the refused token, and the explained wait.
 
 All data of these checks was deleted afterwards; the tables of the server were empty.
 
