@@ -81,7 +81,7 @@ if (-not $Renew) {
     Write-Host "Services"
     Invoke-Gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com `
         secretmanager.googleapis.com iam.googleapis.com cloudresourcemanager.googleapis.com `
-        billingbudgets.googleapis.com
+        cloudbilling.googleapis.com billingbudgets.googleapis.com
 
     Write-Host "Accounts: one runs the server, one builds the image. Neither may do more than that."
     foreach ($account in $ServerAccount, $BuildAccount) {
