@@ -57,7 +57,13 @@ the settings of the first one. Whoever has this key sees your data, so never giv
 anybody else. Without it, the second laptop starts with an empty history of its own.
 
 To shut somebody out, run `scripts\cloud_people.ps1 -Remove olena`. Their token stops working
-at once; nobody else notices anything.
+at once; nobody else notices anything. When the connection breaks meanwhile, repeat the command:
+it finishes the change.
+
+Before that, let the person press **Delete my data** in the settings. Otherwise their data stays
+on the server: the checks for a year, the mailbox for 90 days, and the progress of the lessons
+for good. The script cannot delete it. The server keeps the data under the personal key of
+the person and does not know whose name belongs to it.
 
 ## Другий ноутбук
 

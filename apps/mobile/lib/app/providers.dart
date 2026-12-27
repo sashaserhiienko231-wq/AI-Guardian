@@ -380,7 +380,15 @@ final serverStatusProvider = FutureProvider.autoDispose<ServerStatus>((
       checkedAt: now,
     );
   } finally {
-    if (ref.mounted) repetition = Timer(pause, ref.invalidateSelf);
+    if (ref.mounted) {
+      repetition = Timer(pause, ref.invalidateSelf);
+      // Any later request may be the first one to notice that the server is
+      // gone or back, and then this result proves nothing any more.
+      ref.listen(
+        apiConnectivityProvider,
+        (_, _) => ref.invalidateSelf(asReload: true),
+      );
+    }
   }
 }, retry: (count, error) => null);
 

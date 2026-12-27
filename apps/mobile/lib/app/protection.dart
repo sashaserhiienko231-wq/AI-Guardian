@@ -52,7 +52,9 @@ final protectionProvider =
       final server = _server(ref);
       final answer = ref.watch(serverStatusProvider);
       // Results from before the connection was lost prove nothing any more.
-      final components = answer.hasError ? null : answer.value?.components;
+      final components = answer is AsyncData<ServerStatus>
+          ? answer.value.components
+          : null;
       SourceStatus component(ProtectionSource source) => switch (server) {
         SourceStatus(state: SourceState.notConfigured) => server,
         SourceStatus(state: SourceState.checking) => server,
@@ -84,6 +86,7 @@ SourceStatus _server(Ref ref) {
     return const SourceStatus(SourceState.notConfigured, code: 'needs_server');
   }
   final status = ref.watch(serverStatusProvider);
+  if (status is AsyncLoading) return const SourceStatus(SourceState.checking);
   if (status.hasError) {
     return switch (status.error) {
       DioException(response: Response(statusCode: 401 || 403)) =>
@@ -97,8 +100,7 @@ SourceStatus _server(Ref ref) {
       _ => const SourceStatus(SourceState.error, code: 'not_a_server'),
     };
   }
-  final answer = status.value;
-  if (answer == null) return const SourceStatus(SourceState.checking);
+  final answer = status.requireValue;
   return SourceStatus(
     answer.components['database']?.state == SourceState.error
         ? SourceState.error

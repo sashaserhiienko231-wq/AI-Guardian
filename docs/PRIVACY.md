@@ -62,4 +62,5 @@ One check, or all of them, can be deleted in the application. Older checks are
 deleted automatically when a period is chosen in Settings, and on the server after
 `HISTORY_RETENTION_DAYS`. The results of the mail check can be deleted one by one or
 together. **Delete my data** in the settings of the server removes everything of this person from
-it, ends the access to Gmail, and disconnects the application.
+it, also the progress of the lessons, ends the access to Gmail, and disconnects the application.
+Whoever loses the access to a server can no longer press it, so do it before.

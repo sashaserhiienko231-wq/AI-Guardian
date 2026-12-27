@@ -35,7 +35,7 @@ from app.models.models import MailAccount, MailFinding, MailSignIn, utcnow
 from app.services import gemini
 from app.services.ai_common import AssistantError
 from app.services.history import retention_days
-from app.services.mail_message import analyze_message, for_assistant, parse_message
+from app.services.mail_message import MailMessage, analyze_message, for_assistant, parse_message
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +52,8 @@ INTERVALS = (15, 30, 60, 180)
 FIRST_CHECK_MESSAGES = 25
 MESSAGES_PER_CHECK = 50
 AI_REPORTS_PER_CHECK = 3
+# No explanation is started later: the application and Google Cloud Run wait 3 minutes for a check.
+AI_REPORTS_SECONDS = 90
 MINIMUM_RISK = 20
 THREAT_RISK = 40
 # A device that lost its key can no longer switch the check off itself.
@@ -366,12 +368,12 @@ def _new_messages(token: str, account: MailAccount) -> tuple[list[str], str]:
     return [item["id"] for item in reversed(recent.get("messages") or [])], start
 
 
-def _check(db: Session, account: MailAccount) -> list[MailFinding]:
+def _check(db: Session, account: MailAccount) -> list[tuple[MailFinding, MailMessage]]:
     token = _access_token(account)
     identifiers, history_id = _new_messages(token, account)
     known = set(db.scalars(select(MailFinding.message_id).where(MailFinding.account_id == account.id)))
-    found: list[MailFinding] = []
-    checked = reports = 0
+    found = []
+    checked = 0
     for identifier in identifiers:
         if identifier in known:
             continue
@@ -391,26 +393,20 @@ def _check(db: Session, account: MailAccount) -> list[MailFinding]:
             received_at=datetime.fromtimestamp(message.received_ms / 1000, timezone.utc),
             risk_score=result["risk_score"], risk_category=result["risk_category"],
             indicators=[item["code"] for item in result["indicators"]])
-        if account.ai_consent and gemini.is_configured() and reports < AI_REPORTS_PER_CHECK:
-            reports += 1
-            try:
-                finding.ai_report = _ai_report(message, finding.indicators)
-            except AssistantError as error:
-                logger.warning("Mail explanation failed: %s", error.code)
         db.add(finding)
-        found.append(finding)
+        found.append((finding, message))
     account.history_id = history_id
     account.checked_count += checked
     return found
 
 
-def check_mailbox(db: Session, account: MailAccount) -> list[MailFinding]:
-    """Check new messages once. A second check of the same mailbox does not start."""
+def check_mailbox(db: Session, account: MailAccount) -> int:
+    """Check new messages once and count the suspicious ones. A second check of the same mailbox does not start."""
     with _running_lock:
         if account.id in _running:
-            return []
+            return 0
         _running.add(account.id)
-    identifier = account.id
+    identifier, started = account.id, time.monotonic()
     try:
         try:
             found = _check(db, account)
@@ -432,7 +428,9 @@ def check_mailbox(db: Session, account: MailAccount) -> list[MailFinding]:
         finally:
             account.last_check_at = utcnow()
             db.commit()
-        return found
+        # Gemini may need longer than the request may last, so everything is stored before.
+        _add_explanations(db, account, found, started)
+        return len(found)
     except (ObjectDeletedError, StaleDataError) as error:
         # Disconnected in the meantime: what was read is thrown away.
         db.rollback()
@@ -564,6 +562,20 @@ def _ai_report(message, codes: list[str]) -> dict:
     except (ValueError, KeyError, TypeError) as exc:
         raise AssistantError("Gemini returned an unexpected answer", "unexpected_answer", 502) from exc
     return {**cleaned, "model": answer.model}
+
+
+def _add_explanations(db: Session, account: MailAccount, found: list[tuple[MailFinding, MailMessage]],
+                      started: float) -> None:
+    for finding, message in found[:AI_REPORTS_PER_CHECK]:
+        if not (account.ai_consent and gemini.is_configured()) or time.monotonic() - started > AI_REPORTS_SECONDS:
+            return
+        try:
+            finding.ai_report = _ai_report(message, finding.indicators)
+            db.commit()
+        except AssistantError as error:
+            logger.warning("Mail explanation failed: %s", error.code)
+        except (ObjectDeletedError, StaleDataError):
+            db.rollback()  # The person deleted this finding in the meantime.
 
 
 def explain(db: Session, account: MailAccount, finding: MailFinding) -> MailFinding:

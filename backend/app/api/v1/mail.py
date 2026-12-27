@@ -73,10 +73,10 @@ def mail_settings(payload: MailSettings, current: MailAccount = Depends(account)
 
 
 @mail_router.post("/check")
-def mail_check(current: MailAccount = Depends(account), db: Session = Depends(get_db)):
+def mail_check(key: str = Depends(owner), current: MailAccount = Depends(account), db: Session = Depends(get_db)):
     _limit(f"check {current.id}", 6)
     found = gmail.check_mailbox(db, current)
-    return {**gmail.status(db, current.mailbox), "found": len(found)}
+    return {**gmail.status(db, key), "found": found}
 
 
 @mail_router.get("/findings", response_model=MailPage)

@@ -8,23 +8,30 @@ $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\google_cloud.ps1"
 
 $url = Get-ServerUrl
-$running = Test-Gcloud run services describe $Service --region=$Region
-# A version that failed its checks must not be started again together with the new names.
-if ($running -and "True" -ne (Invoke-Gcloud run services describe $Service --region=$Region `
-            "--format=value(status.traffic[0].latestRevision)")) {
-    throw "The last deployment was taken back. Repeat scripts\deploy_cloud_run.ps1 first."
+$server = Get-Server
+# A version that did not start or failed its checks must not be started again together with the new names.
+if ($server -and -not (@($server.status.traffic)[0].latestRevision -and
+        $server.status.latestCreatedRevisionName -eq $server.status.latestReadyRevisionName)) {
+    throw "The last version of the server did not start yet or was taken back. Wait a minute and repeat this; " +
+        "if it stays so, repeat scripts\deploy_cloud_run.ps1 first."
 }
+$number = Get-SecretVersion api-auth-token
+# After an interrupted change the new list is stored, but the server still uses the former one.
+$pending = $server -and $number -ne ($server.spec.template.spec.containers[0].env |
+    Where-Object name -eq API_AUTH_TOKEN).valueFrom.secretKeyRef.key
 $people = [ordered]@{}
-foreach ($entry in (Get-SecretValue api-auth-token (Get-SecretVersion api-auth-token)) -split ',') {
+foreach ($entry in (Get-SecretValue api-auth-token $number) -split ',') {
     $name, $token = $entry -split ':'
     $people[$name] = $token
 }
 $changed = $false
 if ($Remove) {
-    if (-not $people.Contains($Remove)) { throw "There is nobody with the name $Remove." }
-    if ($people.Count -eq 1) { throw "The server needs at least one person." }
-    $people.Remove($Remove)
-    $changed = $true
+    if ($people.Contains($Remove)) {
+        if ($people.Count -eq 1) { throw "The server needs at least one person." }
+        $people.Remove($Remove)
+        $changed = $true
+    }
+    elseif (-not $pending) { throw "There is nobody with the name $Remove." }
 }
 if ($Invite -and -not $people.Contains($Invite)) {
     if ($Invite -cnotmatch '^[a-z0-9-]{1,30}$') { throw "Use small Latin letters, digits and hyphens for the name." }
@@ -34,11 +41,17 @@ if ($Invite -and -not $people.Contains($Invite)) {
 if ($changed) {
     $value = ($people.GetEnumerator() | ForEach-Object { "$($_.Key):$($_.Value)" }) -join ','
     $number = Add-SecretValue api-auth-token $value
-    if ($running) {
+}
+if ($changed -or $pending) {
+    if ($server) {
         Invoke-Gcloud run services update $Service --region=$Region "--update-secrets=API_AUTH_TOKEN=api-auth-token:$number" | Out-Null
         Test-Server $url (Get-ProjectVersion)
     }
     Remove-OtherVersions api-auth-token $number
+}
+if ($Remove) {
+    # It belongs to the personal key of this person, and the server does not know the name to a key.
+    Write-Host "The data of $Remove stays on the server, see docs\CLOUD_DEPLOYMENT.md."
 }
 if ($Invite) {
     Set-Clipboard "aiguardian://$(([uri]$url).Host)/#$($people[$Invite])"

@@ -23,7 +23,8 @@ spec:
         run.googleapis.com/startup-cpu-boost: "true"
     spec:
       containerConcurrency: 20
-      timeoutSeconds: 120
+      # As long as the application waits for a check of the mailbox.
+      timeoutSeconds: 180
       serviceAccountName: ai-guardian-server@PROJECT_ID.iam.gserviceaccount.com
       containers:
         - image: REGION-docker.pkg.dev/PROJECT_ID/ai-guardian/server:TAG

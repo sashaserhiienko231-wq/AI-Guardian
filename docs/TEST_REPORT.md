@@ -7,11 +7,11 @@ Python 3.12.
 
 | Check | Result |
 | --- | --- |
-| Server tests with SQLite and the newest libraries a new installation gets | 546 passed |
+| Server tests with SQLite and the newest libraries a new installation gets | 554 passed |
 | Questions to the real Google Safe Browsing | 14 passed. Without a key, as on GitHub, they are skipped |
-| Server tests with PostgreSQL 18, on GitHub | 546 passed |
+| Server tests with PostgreSQL 18, on GitHub | 553 passed. The test of a script for Windows is skipped there |
 | `flutter analyze` | No issues |
-| Application tests | 491 passed. More than 80 of them draw every page and state with the real fonts |
+| Application tests | 492 passed. More than 80 of them draw every page and state with the real fonts |
 | Text contrast of both themes on every surface | At least 4.5 : 1 |
 | Two people on a separately running server | 24 of 24 checks, see the [audit](MULTI_USER_AUDIT.md) |
 | Integration test in the real Windows application with a running server | 8 passed |
@@ -31,14 +31,14 @@ other rows are from the day before.
 
 | File | Result |
 | --- | --- |
-| `build/AI-Guardian-Windows.zip` | Built with `scripts/build_windows.ps1`, 17,232,419 bytes |
+| `build/AI-Guardian-Windows.zip` | Built with `scripts/build_windows.ps1`, 17,232,185 bytes |
 | `build/AI-Guardian-Android.apk` | Built with `scripts/build_android.ps1`, 83,955,755 bytes |
 
 SHA-256:
 
 ```text
-8c4d9bd65d7cdf59fdd95f5d4034eaff8926ace425976181095c8eaf5a5648f1  AI-Guardian-Windows.zip
-5473548b770b06ecaf97ec6fbabd19d23144ff58e50e019cf9bced4d5ed3bbba  AI-Guardian-Android.apk
+907dc87ad2ee34540a7694256a79cb80d8951d7deaaf8745af5d29b6d4e3f516  AI-Guardian-Windows.zip
+11f2e03cb1241e6cc222b725d9ac4eeae4895f57f8c22d704e386ae0794e26a0  AI-Guardian-Android.apk
 ```
 
 The APK has the debug certificate and must not be published. The Windows files are not
@@ -52,11 +52,12 @@ server address.
 ## The server in the cloud
 
 The published server `https://ai-guardian-772808312253.us-central1.run.app`, checked over the
-internet on 27 December 2026. Nothing in this section is a stand-in.
+internet on 27 December 2026. Nothing in this section is a stand-in. The table is about version
+`3.0.0-d546530`. What was repeated with the corrected one, `3.0.0-a517c16`, is said below.
 
 | Check | Result |
 | --- | --- |
-| Start on Cloud Run | `/health` and `/ready` answer 200, version `3.0.0-d546530`, valid certificate. `http://` leads to `https://` |
+| Start on Cloud Run | `/health` and `/ready` answer 200, valid certificate. `http://` leads to `https://` |
 | From another network | Asked from a computer of Google: `/health` 200, `/ready` 200, `/session` without a token 401 |
 | Strangers | 33 routes answer 401 without a token and with a wrong one. A forged message of Google gets 404, a forged return from the sign-in 400. No description of the interface |
 | Limits | Of 150 quick requests of a stranger 83 were refused with 429, although each named another address in `X-Forwarded-For`. People with a token noticed nothing. A body of 2 MB: 413, also without a declared length |
@@ -88,7 +89,8 @@ The released Windows program, two separate copies with empty data, as on two new
 - **Delete my data**: the program said that the data is deleted and disconnected itself; the other
   copy with the same personal key had an empty history afterwards
 
-The released Android program, the file above, on a virtual phone with Android 16:
+The Android program on a virtual phone with Android 16, the build of the same day before the last
+corrections:
 
 - a pasted invitation was divided into the address and the token. The token was an invented one:
   the server refused it over HTTPS, and the program said exactly that
@@ -105,7 +107,7 @@ For this run the program had an invented token, and a small program on the test 
 it for the real one on the way to the server.
 
 The start without an installation and the two copies used builds of the same day from before the
-last small change of the address field and its messages. Repeated with the final build: the start,
+last small change of the address field and its messages. Repeated with a later one: the start,
 the pasted message, the refused token, and the explained wait.
 
 A failure of the database, tried with a separate copy of the published server in the cloud. The
@@ -129,23 +131,22 @@ These checks found mistakes, which are corrected:
 - the settings called a server unavailable that had only refused the token
 - in some consoles the script put an invisible mark in front of a stored secret
 
-Found on 27 December and not corrected yet:
+The run on Android, the failure of the database, and a review of the code for the cloud found more
+of them. They are corrected in version `3.0.0-a517c16`. Each correction has a test and was tried
+again for real on 27 December:
 
-- when the connection breaks while `cloud_people.ps1` shuts somebody out, the server still accepts
-  this person, but the next call of the script says that there is no such person. An invitation
-  that was interrupted in the same way is copied, although the server does not know it. The same
-  happens after a new version of the server that did not start: the script does not notice it
-- a check of the mailbox may last longer than the 2 minutes that Cloud Run allows, when Gemini
-  explains three messages and is slower than today (22 to 25 seconds for each). Then the result can
-  be lost, and the program checks again
-- when the connection is lost, the overview and the labels of the link page show the sources as
-  working until the next regular test, in the cloud for up to 30 minutes. The result of a check
-  itself says that the server took no part
-- a new empty database that appears after the start of the server has no tables for some seconds:
-  requests get HTTP 500 instead of 503. When the tables cannot be created at all, `/ready` still
-  says that the database is ready, and the log does not name the reason
-- the data of a person who was shut out stays: the history for up to a year, the record of the
-  mailbox for 90 days. The instructions do not say so
+| Mistake | Now |
+| --- | --- |
+| The connection broke while `cloud_people.ps1` shut somebody out: the server still accepted this person, but the next call said that there is no such person | On the published server: the same command finished the interrupted change. Before it the test person got 200, after it 401 |
+| When the connection was lost, the overview and the labels of the link page showed the sources as working for up to 30 minutes | In the Windows release with a server that was stopped and started: the labels changed with the next check, in both directions |
+| A new empty database that appeared after the start of the server gave HTTP 500 for some seconds | In a separate copy in the cloud: 503 until the tables existed, and everything answered 4 seconds after the start of the database. No request got HTTP 500 |
+| When the tables could not be created, `/ready` said that the database is ready, and the log was silent | In a second copy, whose database did not allow it: `/ready` never said ready, links were still checked, and the log named the reason |
+| A check of the mailbox with explanations could last longer than Cloud Run allowed and lose its result | Four invented messages and the real Gemini on this computer: the results were stored after 0.4 seconds, three explanations followed until second 81. Cloud Run now allows 180 seconds |
+| The instructions did not say that the data of a person who was shut out stays | They and the script say so |
+
+The published server was asked again after this update: `/health` and `/ready` 200, valid
+certificate, 401 without a token. A test person checked an address, found it in the history, and
+deleted it. The log of the last 40 minutes, 1,255 entries, contained no secret, token, or password.
 
 ## Speed and size of the new design
 
@@ -280,5 +281,7 @@ about 246 MB.
 - A physical Android phone, a real camera, ARM processors, and Android versions older than 16
 - Notifications on Windows with a real message
 - OpenAI and Ollama with real accounts
+- The Android package of this version on a phone. The build before the last corrections ran on a
+  virtual one
 - A production signature: no key exists
 - The web version, iOS, macOS, and Linux
