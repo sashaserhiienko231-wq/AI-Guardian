@@ -21,6 +21,19 @@ expect "$PWD" index.html start.css flutter_bootstrap.js main.dart.js version.jso
   scanner/zxing.js scanner/zxing_reader.wasm assets/assets/data/security_rules.json \
   assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js
 
+# Flutter 3.41 never draws again after a browser took the graphics away, as phones do: the method that
+# should get new ones begins with a line for the tests of Flutter, and it fails everywhere else.
+# Flutter 3.47 has no such line (flutter/flutter, issue 190192); with it this stops and can go.
+"$python" - <<'PYTHON' || fail "The method was not found once in main.dart.js. Does this Flutter still need the correction?"
+import pathlib, re, sys
+file = pathlib.Path("main.dart.js")
+name = r"[\w$]+"
+method = rf"(\(\)\{{var ({name})=this\n)\2\.{name}\(\)\.{name}\(\)\n(\2\.{name}\(\2\.a\.{name}\(\2\.b,\2\.{name}\(\)\)\)\}})"
+code, found = re.subn(method, r"\1\3", file.read_bytes().decode())
+file.write_bytes(code.encode())
+sys.exit(found != 1)
+PYTHON
+
 cd "$root"
 # deploy_cloud_run.ps1 compares it with the current sources.
 git rev-parse HEAD:apps/mobile > apps/mobile/build/web/source.txt 2>/dev/null ||
