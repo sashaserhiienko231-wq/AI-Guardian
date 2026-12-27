@@ -301,9 +301,10 @@ class _StartupFailure extends StatelessWidget {
       body: EmptyState(
         icon: AppIcons.circleAlert,
         title: 'AI Guardian',
-        message:
-            '${const AppStrings(true).startupFailed}\n\n'
-            '${const AppStrings(false).startupFailed}',
+        message: [
+          for (final strings in const [AppStrings(true), AppStrings(false)])
+            kIsWeb ? strings.startupFailedInBrowser : strings.startupFailed,
+        ].join('\n\n'),
       ),
     ),
   );

@@ -11,7 +11,7 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     deploymentTarget: "16.4"
-    sources: [SafariTest.swift]
+    sources: [SafariTest.swift, EnterTest.swift]
 schemes:
   SafariTest:
     build:

@@ -32,14 +32,11 @@ final class SafariTest: XCTestCase {
     safari.coordinate(withNormalizedOffset: .zero).withOffset(place).tap()
     XCTAssert(safari.keyboards.firstMatch.waitForExistence(timeout: 30), "No keyboard for \(page)")
     safari.typeText(text)
-    sleep(2)
-    picture(String(page.dropFirst()))
-    button.tap()
-  }
-
-  func picture(_ name: String) {
-    let file = URL(fileURLWithPath: environment["PICTURES"]!).appendingPathComponent("safari-iphone-\(name).png")
+    // A slow computer draws a letter long after it was sent.
+    sleep(10)
+    let file = URL(fileURLWithPath: environment["PICTURES"]!).appendingPathComponent("safari-iphone-\(page.dropFirst()).png")
     try? XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
+    button.tap()
   }
 
   func testTyping() {
