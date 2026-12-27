@@ -339,6 +339,53 @@ void main() {
     });
   });
 
+  test('an invitation is an address and a token in one line', () {
+    final token = '${'t' * 38}-_+/=';
+    for (final text in [
+      ' aiguardian://guardian.example.com/#$token\n',
+      // A whole message, as it is copied from a messenger.
+      'Ваше запрошення: Aiguardian://guardian.example.com/#$token. Дякую!',
+    ]) {
+      final invitation = ServerSettings.invitation(text);
+      expect(invitation?.url, 'https://guardian.example.com', reason: text);
+      expect(invitation?.token, token);
+    }
+    for (final other in [
+      '',
+      'guardian.example.com',
+      'https://guardian.example.com/#$token',
+      'aiguardian://guardian.example.com/',
+      'aiguardian://guardian.example.com/#short',
+      'aiguardian:///#$token',
+      'aiguardian://user:pass@guardian.example.com/#$token',
+    ]) {
+      expect(ServerSettings.invitation(other), isNull, reason: other);
+    }
+  });
+
+  test('a server on the internet is told from one near by', () {
+    for (final (url, near) in const [
+      ('http://127.0.0.1:8000', true),
+      ('http://192.168.1.5:8000', true),
+      ('https://guardian.example.com', false),
+      ('https://10.example.com', false),
+    ]) {
+      expect(ServerSettings(url: url).isNear, near, reason: url);
+    }
+  });
+
+  test('a database that is away is not called a missing service', () {
+    const strings = AppStrings(false);
+    String reason(Object? answer) =>
+        friendlyApiError(apiFailure('/history', 503, answer), strings);
+    expect(
+      reason({'detail': 'x', 'code': 'database_unavailable'}),
+      strings.databaseUnavailable,
+    );
+    expect(reason({'detail': 'x'}), strings.serviceMisconfigured);
+    expect(reason('<html>'), strings.serviceMisconfigured);
+  });
+
   group('state', () {
     test('the token goes to protected storage, not to preferences', () async {
       final app = await TestApp.create();

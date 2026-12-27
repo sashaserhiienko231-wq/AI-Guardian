@@ -138,6 +138,45 @@ void main() {
       expect(find.text('Підключіть власний Gmail'), findsNothing);
     });
 
+    desktopTest('the first screen offers a server before the mailbox', (
+      tester,
+    ) async {
+      final app = await TestApp.create();
+      await app.pump(tester);
+      expect(find.text('Увімкніть повний захист'), findsOneWidget);
+      expect(find.text('Підключіть власний Gmail'), findsNothing);
+      await tapVisible(tester, find.text('Підключити сервер'));
+      expect(find.byKey(const Key('server-address')), findsOneWidget);
+      expect(find.textContaining('Сервер не підключено'), findsOneWidget);
+
+      await open(tester, 'Огляд');
+      await tapVisible(tester, find.text('Не зараз'));
+      expect(find.text('Увімкніть повний захист'), findsNothing);
+    });
+
+    desktopTest('a server is asked again only when mail is due', (
+      tester,
+    ) async {
+      connectMailbox();
+      await start(tester);
+      final asked = api.reads.length;
+      await tester.pump(const Duration(minutes: 4, seconds: 30));
+      expect(
+        api.reads.skip(asked).where((path) => path.contains('/mail/')),
+        isEmpty,
+        reason: 'every question would wake a server that sleeps',
+      );
+
+      connectMailbox({'last_check_at': '2026-12-20T08:00:00Z'});
+      await tapVisible(tester, find.text('Кожні 15 хвилин'));
+      await tester.tap(find.text('Щогодини').last);
+      await tester.pumpAndSettle();
+      expect(api.posts.last.$1, '/api/v1/mail/settings');
+      await tester.pump(const Duration(minutes: 2, seconds: 1));
+      await tester.pumpAndSettle();
+      expect(api.posts.map((post) => post.$1), contains('/api/v1/mail/check'));
+    });
+
     desktopTest('never opens a sign-in page of another site', (tester) async {
       api.signInPage = 'https://accounts.google.com.evil.top/login';
       final app = await start(tester);

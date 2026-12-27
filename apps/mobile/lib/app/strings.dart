@@ -397,6 +397,11 @@ class AppStrings {
     'Ця адреса означає сам цей пристрій. Якщо сервер працює на іншому комп’ютері, вкажіть адресу того комп’ютера.',
   );
 
+  String get slowServer => _text(
+    'If nobody has used the server for a while, its first answer can take up to a minute.',
+    'Якщо сервером давно ніхто не користувався, перша відповідь може тривати до хвилини.',
+  );
+
   /// The answer to a press of the button, in a few words.
   String checkResult(ProtectionSource source, SourceStatus status) =>
       source != ProtectionSource.safeBrowsing
@@ -440,12 +445,12 @@ class AppStrings {
   }) => needsServer
       ? [
           _text(
-            'Get the address and the access token from the person who runs the server, or start your own: docs/HOSTING.md.',
-            'Візьміть адресу й токен доступу в того, хто підтримує сервер, або запустіть власний: docs/HOSTING.md.',
+            'Ask the person who runs the server for an invitation, or start your own server: docs/HOSTING.md.',
+            'Попросіть запрошення в того, хто підтримує сервер, або запустіть власний: docs/HOSTING.md.',
           ),
           _text(
-            'Enter them in the server settings.',
-            'Впишіть їх у налаштуваннях сервера.',
+            'Paste it in the server settings.',
+            'Вставте його в налаштуваннях сервера.',
           ),
         ]
       : switch (source) {
@@ -776,8 +781,8 @@ class AppStrings {
     'У файлі .env сервера бракує: ${names.join(', ')}. Усі кроки описано в docs/GMAIL_SETUP.md.',
   );
   String get mailInvitation => _text(
-    'After you sign in at Google, the server regularly checks new mail for fraud and shows only the suspicious messages.',
-    'Після входу в Google сервер регулярно перевірятиме нові листи на ознаки шахрайства й показуватиме лише підозрілі.',
+    'After you sign in at Google, new mail is regularly checked for fraud while AI Guardian is open. Messages that arrive in between are checked at the next start. Only the suspicious ones are shown.',
+    'Після входу в Google нові листи регулярно перевіряються на ознаки шахрайства, поки AI Guardian відкритий. Ті, що надійдуть між запусками, перевіряться під час наступного. Показуються лише підозрілі.',
   );
   String get mailReadOnly => _text(
     'Reading only. Messages cannot be sent, changed or deleted.',
@@ -820,8 +825,8 @@ class AppStrings {
     'Тут Gmail від’єднано. Google не підтвердив скасування доступу; перевірте myaccount.google.com/permissions.',
   );
   String get mailSignIn => _text(
-    'Finish signing in on the Google page in the browser, then come back.',
-    'Завершіть вхід на сторінці Google у браузері й поверніться сюди.',
+    'Finish signing in on the Google page in the browser, then come back. If Google blocks the access, ask the owner of the server to add your address to the test users.',
+    'Завершіть вхід на сторінці Google у браузері й поверніться сюди. Якщо Google блокує доступ, попросіть власника сервера додати вашу адресу до тестових користувачів.',
   );
   String get mailActive => _text('Connected', 'Підключено');
   String get mailExpired => _text('Sign in again', 'Потрібен повторний вхід');
@@ -1801,15 +1806,27 @@ class AppStrings {
   String get ukrainian => _text('Ukrainian', 'Українська');
   String get english => _text('English', 'Англійська');
   String get serverText => _text(
-    'Optional. An AI Guardian server adds Gmail protection, Gemini answers, a DNS check, threat lists and a history on the server. The data of every person is kept apart.',
-    'Необов’язково. Сервер AI Guardian додає захист Gmail, відповіді Gemini, перевірку DNS, списки загроз та історію на сервері. Дані кожної людини зберігаються окремо.',
+    'Optional. An AI Guardian server adds Gmail protection, Gemini answers, a DNS check, threat lists and a history on the server. The data of every person is kept apart, but the owner of the server could technically read it.',
+    'Необов’язково. Сервер AI Guardian додає захист Gmail, відповіді Gemini, перевірку DNS, списки загроз та історію на сервері. Дані кожної людини зберігаються окремо, але власник сервера технічно може їх прочитати.',
   );
-  String get serverAddress => _text('Server address', 'Адреса сервера');
+  String get serverMissing => _text(
+    'No server is connected: only the checks on this device work.',
+    'Сервер не підключено: працюють лише перевірки на цьому пристрої.',
+  );
+  String get connectServer => _text('Connect a server', 'Підключити сервер');
+  String get fullProtection =>
+      _text('Turn on the full protection', 'Увімкніть повний захист');
+  String get connectServerText => _text(
+    'Links, QR codes and passwords are already checked on this device. A server adds Gmail protection, Google Safe Browsing and answers from Gemini. Ask its owner for an invitation and paste it in the settings.',
+    'Посилання, QR-коди й паролі вже перевіряються на цьому пристрої. Сервер додає захист Gmail, Google Safe Browsing і відповіді Gemini. Попросіть у його власника запрошення та вставте його в налаштуваннях.',
+  );
+  String get serverAddress =>
+      _text('Server address or invitation', 'Адреса сервера або запрошення');
   String get serverAddressHint => 'https://guardian.example.com';
   String get serverToken => _text('Access token', 'Токен доступу');
   String get serverTokenHint => _text(
-    'The API_AUTH_TOKEN value from the server settings',
-    'Значення API_AUTH_TOKEN з налаштувань сервера',
+    'The owner of the server gives it to you; an invitation already contains it',
+    'Його дає власник сервера; у запрошенні токен уже є',
   );
   String get serverTokenStorage => _text(
     'The token is kept in the protected storage of the system.',
@@ -1823,8 +1840,8 @@ class AppStrings {
   );
   String get personalKey => _text('Personal key', 'Особистий ключ');
   String get personalKeyCopied => _text(
-    'The key is copied. Paste it only on your own device.',
-    'Ключ скопійовано. Вставляйте його лише на своєму пристрої.',
+    'The key is copied and soon leaves the clipboard. Paste it only on your own device.',
+    'Ключ скопійовано, невдовзі він зникне з буфера обміну. Вставляйте його лише на своєму пристрої.',
   );
   String get personalKeyInvalid => _text(
     'Paste the whole key from your other device.',
@@ -1843,6 +1860,15 @@ class AppStrings {
   String get serverSaved => _text(
     'The server accepted the connection.',
     'Сервер прийняв підключення.',
+  );
+  String get deleteServerData => _text('Delete my data', 'Видалити мої дані');
+  String get deleteServerDataText => _text(
+    'Your history, your learning progress and the access to your Gmail will be deleted from the server. Then the application disconnects from it. What is stored on this device stays.',
+    'Із сервера буде видалено вашу історію, прогрес навчання й доступ до вашого Gmail. Після цього застосунок від’єднається від нього. Дані на цьому пристрої залишаться.',
+  );
+  String get serverDataDeleted => _text(
+    'Your data on the server is deleted.',
+    'Ваші дані на сервері видалено.',
   );
   String get tokenNotStored => _text(
     'The protected storage is unavailable, so the token works until the application closes.',
@@ -1991,6 +2017,10 @@ class AppStrings {
   String get serviceMisconfigured => _text(
     'This service is not configured on the server.',
     'Цей сервіс на сервері не налаштовано.',
+  );
+  String get databaseUnavailable => _text(
+    'The database of the server does not answer now. Try again in a minute.',
+    'База даних сервера зараз не відповідає. Спробуйте за хвилину.',
   );
   String get serverError =>
       _text('The server returned an error.', 'Сервер повернув помилку.');

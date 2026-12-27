@@ -208,6 +208,17 @@ def test_new_mail_is_found_once_and_nothing_is_changed(client, google):
     assert not any("attachments" in path or "privat24" in path for path in google.paths())
 
 
+@pytest.mark.parametrize("subject", ["=?utf-7?q?Bank+2AA-?=", "=?utf-8?q?Bank=00?=", "=?utf-8\x00?q?Bank?="])
+def test_a_forged_subject_cannot_stop_the_check(client, google, subject):
+    """No database stores such characters, so one letter would have ended the protection."""
+    connect(client)
+    google.inbox = [letter("m1", **PHISHING | {"subject": subject, "sender": subject + " <a@evil.top>"})]
+    assert client.post("/api/v1/mail/check", headers=KEY).status_code == 200
+    item, = client.get("/api/v1/mail/findings", headers=KEY).json()["items"]
+    for value in (item["subject"], item["sender"]):
+        assert "Bank" in value and "\x00" not in value and value.encode()
+
+
 def test_the_text_of_a_message_is_not_stored(client, google, caplog):
     google.inbox = [letter(**PHISHING)]
     connect(client)

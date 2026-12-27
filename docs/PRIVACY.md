@@ -50,9 +50,16 @@ messages, but not send, change, or delete them.
 
 The access token is kept by the protected storage of the system.
 
+## A server in the cloud
+
+The data is then stored by the hosting services, see
+[The server in the cloud](CLOUD_DEPLOYMENT.md#privacy): the database at Neon in the USA, and a log
+of the requests with time, path, and IP address at Google for 30 days.
+
 ## Deleting
 
 One check, or all of them, can be deleted in the application. Older checks are
 deleted automatically when a period is chosen in Settings, and on the server after
 `HISTORY_RETENTION_DAYS`. The results of the mail check can be deleted one by one or
-together.
+together. **Delete my data** in the settings of the server removes everything of this person from
+it, ends the access to Gmail, and disconnects the application.

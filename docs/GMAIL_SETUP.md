@@ -32,6 +32,8 @@ open links, and it does not download attachments.
 2. Add the authorized redirect address:
    - server on this computer: `http://127.0.0.1:8000/api/v1/mail/callback`
    - published server: `https://YOUR-SERVER/api/v1/mail/callback`
+
+   Both can stand next to each other. A published server gets a client secret of its own.
 3. Copy the client secret at once: Google shows it only when it is created. If it is
    lost, open the client, press the **i** button in a narrow window, and choose
    **Add secret**.
@@ -80,7 +82,8 @@ same with the previous one. The permission can also be removed in the
 1. The server needs a public HTTPS address, see [Hosting](HOSTING.md). `127.0.0.1` on the
    device of a friend is the device of the friend.
 2. Add the Gmail address of each person as a test user.
-3. Give each person the address and the `API_AUTH_TOKEN` privately, nothing else.
+3. Give each person an own invitation, see
+   [The server in the cloud](CLOUD_DEPLOYMENT.md#connect-a-second-laptop). Never send `.env`.
 4. Each person connects their own mailbox and chooses their own pause.
 
 The owner of the server has the database and `MAIL_TOKEN_KEY` and could therefore read the
@@ -91,6 +94,7 @@ connected mail. The application says so before the sign-in.
 | Where | When |
 | --- | --- |
 | Server that runs all the time | At the chosen pause, 15 minutes or more |
+| Server that sleeps between requests, as in the cloud | When an application asks for it, 30 minutes or more |
 | Android application in the background | When Android allows it, not more often than every 15 minutes. Battery saving can delay it for hours |
 | Windows application | While it is open |
 | With Pub/Sub | Usually soon after arrival; the notification appears at the next check of the application |
@@ -110,7 +114,8 @@ service.
 - `gmail.readonly` is a
   [restricted permission](https://developers.google.com/workspace/gmail/api/auth/scopes).
   A service for everybody needs a verification by Google and, because the mail
-  passes through a server, a security assessment by an approved company every year.
+  passes through a server, a security assessment by an approved company every year:
+  [Google sign-in for everybody](GOOGLE_PRODUCTION.md).
 - The rules for Google data do not allow using mail to improve AI models. The free
   Gemini plan does use content this way. For yourself this is your decision, which
   is why Gemini is off for mail until you agree. For other people, use a paid

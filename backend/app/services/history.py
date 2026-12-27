@@ -1,16 +1,20 @@
 """Storage and statistics of scan results."""
 import csv
 import io
+import logging
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from sqlalchemy import and_, case, delete, desc, func, or_, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.config import env_int
 from app.models.models import ScanHistory
+
+logger = logging.getLogger(__name__)
 
 RECOMMENDATIONS = {
     "REVIEW_THREATS": "Review the high-risk findings in the history.",
@@ -62,9 +66,14 @@ def save_scan(db: Session, owner: str | None, scan_type: str, result: dict) -> d
         created_at=datetime.now(timezone.utc),
     )
     if owner:
-        db.add(row)
-        db.commit()
-        _delete_expired_periodically(db)
+        try:
+            db.add(row)
+            db.commit()
+            _delete_expired_periodically(db)
+        except OperationalError as error:
+            # The result matters more than its place in the history.
+            db.rollback()
+            logger.error("A check could not be stored: %s", error.orig)
     return {**result, "id": row.id, "type": scan_type, "timestamp": row.created_at}
 
 

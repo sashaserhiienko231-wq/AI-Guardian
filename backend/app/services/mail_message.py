@@ -117,9 +117,11 @@ def _site(url: str) -> str:
 
 def _decoded(value: str) -> str:
     try:
-        return str(make_header(decode_header(value)))
-    except (HeaderParseError, LookupError, UnicodeError):
-        return value
+        value = str(make_header(decode_header(value)))
+    except (HeaderParseError, LookupError, ValueError):
+        pass
+    # What no database can store would stop the check of the whole mailbox.
+    return value.replace("\0", "").encode("utf-8", "ignore").decode("utf-8")
 
 
 def _body(part: dict) -> str:

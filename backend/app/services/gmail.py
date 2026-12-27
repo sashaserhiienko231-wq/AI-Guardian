@@ -283,7 +283,7 @@ def _connect(db: Session, mailbox: str, email: str, refresh_token: str) -> None:
         disconnect(db, account)
         account = None
     if account is None:
-        account = MailAccount(mailbox=mailbox, email=email)
+        account = MailAccount(mailbox=mailbox, email=email, interval_minutes=60 if server_sleeps() else 15)
         db.add(account)
     account.refresh_token = refresh_token
     account.last_error = ""
@@ -326,6 +326,13 @@ def disconnect(db: Session, account: MailAccount) -> bool:
     db.commit()
     _access_tokens.pop(identifier, None)
     return _revoke(db, email, refresh_token)
+
+
+def forget(db: Session, mailbox: str) -> bool | None:
+    """Everything about the mailbox of one person. ``None``: nothing was connected."""
+    _forget_sign_ins(db, MailSignIn.mailbox == mailbox)
+    account = _find_account(db, mailbox)
+    return disconnect(db, account) if account else None
 
 
 # --- Checking -----------------------------------------------------------------------
@@ -452,8 +459,8 @@ def _renew_watch(account: MailAccount) -> None:
         logger.warning("Gmail announcements are not active: %s", type(error).__name__)
 
 
-def run_due(db: Session) -> int:
-    """Check every mailbox whose interval has passed. Returns how many were checked."""
+def tidy(db: Session) -> None:
+    """End what nobody has confirmed or used for long, and delete findings that are too old."""
     now = utcnow()
     _forget_sign_ins(db, MailSignIn.created_at < now - SIGN_IN_LIFETIME)
     for account in db.scalars(select(MailAccount).where(MailAccount.seen_at < now - ABANDONED_AFTER)).all():
@@ -461,6 +468,12 @@ def run_due(db: Session) -> int:
     if days := retention_days():
         db.execute(delete(MailFinding).where(MailFinding.created_at < now - timedelta(days=days)))
         db.commit()
+
+
+def run_due(db: Session) -> int:
+    """Check every mailbox whose interval has passed. Returns how many were checked."""
+    tidy(db)
+    now = utcnow()
     active = db.scalars(select(MailAccount).where(MailAccount.auto_check, MailAccount.refresh_token != ""))
     return _check_each(db, [
         account.id for account in active
@@ -572,7 +585,7 @@ def status(db: Session, mailbox: str) -> dict:
         "configured": is_configured(), "missing": missing_settings(),
         "connected": bool(account), "confirm": _unconfirmed(db, mailbox) is not None,
         "ai_available": gemini.is_configured(),
-        "intervals": list(INTERVALS), "push": push_configured(),
+        "intervals": intervals(), "push": push_configured(),
     }
     if account is None:
         return state
@@ -592,5 +605,15 @@ def status(db: Session, mailbox: str) -> dict:
     }
 
 
+def server_sleeps() -> bool:
+    """Whether the hosting service stops the server between requests."""
+    return env_int("MAIL_BACKGROUND_CHECK", 1) != 1
+
+
 def background_enabled() -> bool:
-    return is_configured() and env_int("MAIL_BACKGROUND_CHECK", 1) == 1
+    return is_configured() and not server_sleeps()
+
+
+def intervals() -> list[int]:
+    """Every check wakes a server that sleeps, and its database, whose free hours are limited."""
+    return [minutes for minutes in INTERVALS if minutes >= 30 or not server_sleeps()]

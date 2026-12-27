@@ -1,0 +1,15 @@
+# Builds the image of the server in Google Cloud Build: scripts/deploy_cloud_run.ps1
+steps:
+  # Unchanged layers of the last image save building time and storage.
+  - name: gcr.io/cloud-builders/docker
+    entrypoint: sh
+    args: ["-c", "docker pull --quiet $_IMAGE:latest || true"]
+  - name: gcr.io/cloud-builders/docker
+    args: [build, --cache-from, "$_IMAGE:latest", --tag, "$_IMAGE:$_TAG", --tag, "$_IMAGE:latest", .]
+    env: [DOCKER_BUILDKIT=0]
+  # An image that cannot even load the server is not stored.
+  - name: gcr.io/cloud-builders/docker
+    args: [run, --rm, "$_IMAGE:$_TAG", python, -c, "import app.main"]
+images: ["$_IMAGE:$_TAG", "$_IMAGE:latest"]
+options:
+  logging: CLOUD_LOGGING_ONLY

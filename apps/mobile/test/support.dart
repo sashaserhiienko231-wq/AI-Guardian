@@ -382,10 +382,14 @@ class FakeApi extends ApiClient {
   }
 
   @override
-  Future<void> delete(String path) async {
+  Future<Object?> delete(String path) async {
     _check(path);
     deleted.add(path);
+    return deletion;
   }
+
+  /// What the server answers after it has deleted everything of a person.
+  Object? deletion;
 }
 
 /// A marked message, as the server lists it.

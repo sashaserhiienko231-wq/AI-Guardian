@@ -78,7 +78,13 @@ class MailController extends Notifier<MailState> {
     _generation++;
     if (api.isConfigured) {
       final regular = Timer.periodic(_pause, (_) {
-        if (state.status?.connected ?? true) _sync(quiet: true);
+        final status = state.status;
+        // Only when there can be something new: every question wakes a server
+        // that sleeps, and its database.
+        if (status == null ||
+            status.connected && (status.push || status.isDue(DateTime.now()))) {
+          _sync(quiet: true);
+        }
       });
       ref.onDispose(regular.cancel);
       unawaited(Future(() => _sync(quiet: true)));

@@ -1,7 +1,7 @@
 **
 !backend
 backend/**/__pycache__
-backend/**/*.db
+backend/**/*.db*
 backend/**/.env*
 backend/tests
 backend/data/downloaded

@@ -1,4 +1,5 @@
 import os
+import time
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -9,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.v1.security import owner, owner_if_known, require_authorization
-from app.core.config import VERSION, env_int
+from app.core.config import VERSION, access_tokens, env_int, has_valid_token
 from app.core.database import get_db
 from app.core.limits import SlidingWindowLimiter
 from app.ml.inference import load_configured_classifier
@@ -57,10 +58,22 @@ def database_state(db: Session) -> str:
         return "not_ready"
 
 
+# Every question wakes a sleeping database, and the free hours of a hosted one are limited:
+# strangers who ask all day get the last good answer for so long.
+_DATABASE_ANSWER_SECONDS = 1800
+_database_answered = float("-inf")
+
+
 @public_router.get("/ready")
-def readiness(db: Session = Depends(get_db)):
+def readiness(request: Request, db: Session = Depends(get_db)):
+    global _database_answered
+    stranger = access_tokens() and not has_valid_token(request.headers.get("authorization"))
+    if stranger and time.monotonic() - _database_answered < _DATABASE_ANSWER_SECONDS:
+        database = "ready"
+    elif (database := database_state(db)) == "ready":
+        _database_answered = time.monotonic()
     components = {
-        "database": database_state(db),
+        "database": database,
         "ml_model": "ready" if load_configured_classifier() else "not_configured",
         "ai_local": "ready",
         "ai_provider": active_provider_name(),
@@ -294,6 +307,16 @@ def update_progress(progress: LearningProgress, me: str = Depends(owner), db: Se
     ))
     db.commit()
     return row
+
+
+@router.delete("/me")
+def forget_me(me: str = Depends(owner), db: Session = Depends(get_db)):
+    """Delete all data of one person and end the access to their mailbox at Google."""
+    revoked = gmail.forget(db, me)
+    db.execute(delete(ScanHistory).where(ScanHistory.owner == me))
+    db.execute(delete(LearningProgressRow).where(LearningProgressRow.id == me))
+    db.commit()
+    return {"revoked": revoked}
 
 
 @router.get("/settings")

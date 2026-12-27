@@ -3,6 +3,9 @@ WORKDIR /app
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend .
+# A server that starts without its files has these lists of phishing sites at once and
+# downloads newer ones later. A source that does not answer only leaves its list out.
+RUN AI_GUARDIAN_SKIP_DOTENV=1 python -c "from app.services.threat_lists import refresh; refresh(force=True)"
 RUN useradd --create-home --uid 10001 appuser && chown -R appuser:appuser /app
 USER appuser
 EXPOSE 8000

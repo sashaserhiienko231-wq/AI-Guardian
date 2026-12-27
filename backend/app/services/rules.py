@@ -103,5 +103,5 @@ def build_result(findings: Findings, category: str, actions: list[str], target: 
         "explanations": findings.explanations(),
         "recommended_actions": [RULES["actions"][code]["en"] for code in unique_actions],
         "action_codes": unique_actions,
-        "target": target[:255],
+        "target": target.replace("\0", "")[:255],  # PostgreSQL refuses this character.
     }

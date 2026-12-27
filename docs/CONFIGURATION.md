@@ -6,8 +6,8 @@ Everything is set in the application itself. Nothing is required.
 
 | Setting | Meaning |
 | --- | --- |
-| Server address | HTTPS, or HTTP for this computer and the local network |
-| Access token | The value of `API_AUTH_TOKEN`; kept in the protected storage of the system |
+| Server address | HTTPS, or HTTP for this computer and the local network. An invitation (`aiguardian://…`) fills in the address and the token |
+| Access token | A token from `API_AUTH_TOKEN`; kept in the protected storage of the system |
 | Keep history | 30, 90, or 365 days, or until deleted. At most 1000 checks are kept |
 | Your personal key | Tells people on one server apart. Copy it only to a second device of your own |
 | Theme, language, animation | The system setting for reduced motion is always respected |
@@ -29,8 +29,8 @@ replaces a server that still runs, so the old one does not go on with old code.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `DATABASE_URL` | SQLite file | SQLAlchemy address of the database |
-| `API_AUTH_TOKEN` | empty | When set, required for everything except the health checks |
+| `DATABASE_URL` | SQLite file | Address of the database. For PostgreSQL as the service shows it: `postgresql://…?sslmode=require` |
+| `API_AUTH_TOKEN` | empty | When set, required for everything except the health checks. One token for all, or [one for each person](#one-token-for-each-person) |
 | `API_PRODUCTION` | `false` | `true` refuses requests while the token is missing and hides `/docs` |
 | `CORS_ORIGINS` | localhost | Web pages that may call the API |
 | `API_RATE_LIMIT_PER_MINUTE` | 120 | Requests of one client address, counted apart with and without the token |
@@ -46,7 +46,7 @@ replaces a server that still runs, so the old one does not go on with old code.
 | `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | local, `llama3.2` | Ollama |
 | `GEMINI_BACKUP_MODEL` | `gemini-3.5-flash-lite` | Answers when the main model is overloaded, needs more than 20 seconds, or has reached its limit. Empty: none |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `MAIL_TOKEN_KEY` | empty | [Gmail protection](GMAIL_SETUP.md) |
-| `MAIL_BACKGROUND_CHECK` | 1 | 0 when the server sleeps between requests |
+| `MAIL_BACKGROUND_CHECK` | 1 | 0 when the server sleeps between requests. The shortest pause is then 30 minutes instead of 15 |
 | `GMAIL_PUBSUB_TOPIC`, `GMAIL_PUSH_AUDIENCE`, `GMAIL_PUSH_ACCOUNT` | empty | Announcements of new mail |
 | `GOOGLE_SAFE_BROWSING_API_KEY` | empty | Enables [Google Safe Browsing](#google-safe-browsing) |
 | `BLOCKLIST_SOURCES` | empty | Published [lists of phishing sites](#lists-of-phishing-sites). Empty: all; names divided by commas; `none` |
@@ -59,6 +59,19 @@ Create a token:
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
+
+### One token for each person
+
+`API_AUTH_TOKEN=olena:FIRST_TOKEN,taras:SECOND_TOKEN` lets two people in, and one of them can be shut
+out later without the other. The names are only for you. Every token needs at least 32 characters.
+Send it as an invitation, one line for the first field of the settings:
+
+```text
+aiguardian://guardian.example.com/#FIRST_TOKEN
+```
+
+It works only for servers with HTTPS. For the server in the cloud, `scripts\cloud_people.ps1` does
+all of this. The token opens the server; whose data is whose is decided by the personal key.
 
 ## Protection sources
 

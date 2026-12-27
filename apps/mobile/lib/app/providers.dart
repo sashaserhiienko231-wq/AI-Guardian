@@ -367,7 +367,8 @@ final serverStatusProvider = FutureProvider.autoDispose<ServerStatus>((
     await ref
         .read(sharedPreferencesProvider)
         .setInt(serverSeenKey, now.millisecondsSinceEpoch);
-    pause = const Duration(minutes: 5);
+    // Each test wakes a server that sleeps, and its database.
+    pause = Duration(minutes: api.isNear ? 5 : 30);
     return ServerStatus(
       assistant: answer['assistant']?.toString() ?? '',
       components: {
@@ -440,7 +441,10 @@ String friendlyApiError(Object error, AppStrings strings) => switch (error) {
     401 || 403 => strings.unauthorizedError,
     400 || 413 || 422 => strings.invalidInput,
     429 => strings.serviceBusy,
-    503 => strings.serviceMisconfigured,
+    503 => switch (response.data) {
+      {'code': 'database_unavailable'} => strings.databaseUnavailable,
+      _ => strings.serviceMisconfigured,
+    },
     504 => strings.timeoutError,
     404 || 405 => strings.notGuardianServer,
     int code when code < 400 => strings.notGuardianServer,

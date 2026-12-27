@@ -26,6 +26,28 @@ class ServerSettings {
         RegExp(r'^127(\.\d{1,3}){3}$').hasMatch(host);
   }
 
+  /// Whether the server runs on this device or in the own network.
+  ///
+  /// One on the internet may sleep between requests: its first answer takes
+  /// longer, and every question wakes it.
+  bool get isNear => isPrivateHost(Uri.tryParse(url)?.host ?? '');
+
+  /// Finds the line that the owner of a server sends to a person, also in the
+  /// middle of a message: `aiguardian://address/#token`.
+  ///
+  /// It is no web address on purpose: a browser would keep the token in its
+  /// history.
+  static ServerSettings? invitation(String input) {
+    final found = RegExp(
+      r'aiguardian://([^/#\s]+)/?#([\w+/=-]{32,})',
+      caseSensitive: false,
+    ).firstMatch(input);
+    if (found == null) return null;
+    final url = normalize('https://${found[1]}');
+    if (url == null || url.isEmpty) return null;
+    return ServerSettings(url: url, token: found[2]!);
+  }
+
   /// Cleans up a typed address. Returns null when it cannot be used.
   ///
   /// Plain HTTP is accepted only for this device and for private networks: over
@@ -86,7 +108,7 @@ class ApiClient {
            baseUrl: settings.url,
            connectTimeout: const Duration(seconds: 6),
            sendTimeout: const Duration(seconds: 20),
-           receiveTimeout: const Duration(seconds: 20),
+           receiveTimeout: Duration(seconds: settings.isNear ? 20 : 60),
            // A redirect could send the token to another host.
            followRedirects: false,
            headers: {
@@ -122,6 +144,7 @@ class ApiClient {
   final Dio _dio;
 
   bool get isConfigured => _settings.isConfigured;
+  bool get isNear => _settings.isNear;
 
   Future<Map<String, dynamic>> getMap(String path) async =>
       _object((await _dio.get<Object?>(path)).data);
@@ -145,7 +168,8 @@ class ApiClient {
       )).data ??
       '';
 
-  Future<void> delete(String path) => _dio.delete<void>(path);
+  Future<Object?> delete(String path) async =>
+      (await _dio.delete<Object?>(path)).data;
 
   void close() => _dio.close(force: true);
 

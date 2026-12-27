@@ -1,5 +1,6 @@
 """Environment configuration shared by the whole backend."""
 import os
+import re
 import secrets
 import threading
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 VERSION = "3.0.0"
+MINIMUM_TOKEN = 32  # Only the length protects a token from guessing.
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 # They follow from this file, not from the folder in which the server was started.
 # A name in both files has the value of the first one.
@@ -61,10 +63,20 @@ def is_production() -> bool:
     return (os.getenv("API_PRODUCTION") or "false").strip().lower() in {"1", "true", "yes"}
 
 
+def access_tokens() -> list[str]:
+    """``API_AUTH_TOKEN``: one token, or one for each person as ``olena:token,taras:token``.
+
+    So one person can be shut out without new tokens for everybody else. A short part is no
+    token of its own: a single token from an older version may contain a comma or a colon.
+    """
+    value = (os.getenv("API_AUTH_TOKEN") or "").strip()
+    parts = (entry.rpartition(":")[2] for entry in re.split(r"[\s,]+", value))
+    return [value, *(part for part in parts if len(part) >= MINIMUM_TOKEN)] if value else []
+
+
 def has_valid_token(authorization: str | None) -> bool:
-    token = os.getenv("API_AUTH_TOKEN")
-    return bool(token) and secrets.compare_digest(
-        (authorization or "").encode(), f"Bearer {token}".encode())
+    given = (authorization or "").encode()
+    return any(secrets.compare_digest(given, f"Bearer {token}".encode()) for token in access_tokens())
 
 
 load_environment()

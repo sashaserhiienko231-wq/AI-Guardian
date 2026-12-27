@@ -37,6 +37,7 @@ class ScanProgressCard extends StatelessWidget {
                   steps: [strings.rulesRunning, strings.serverRunning],
                   current: 1,
                 ),
+                const SlowServerHint(),
               ],
             ),
           ),

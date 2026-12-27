@@ -1,6 +1,6 @@
 # Audit: Gmail for several people
 
-Version 3.0.0, 26 December 2026. The question: can several people use Gmail protection
+Version 3.0.0, 26 and 27 December 2026. The question: can several people use Gmail protection
 independently, and does a copy of the application carry anything of its author?
 
 ## Result in short
@@ -21,7 +21,8 @@ independently, and does a copy of the application carry anything of its author?
 The application creates a random key of 256 bits at the first start and keeps it in the
 protected storage of the system (DPAPI, Android Keystore). It is sent with every request.
 The server stores only its SHA-256 and marks every row with it: checks, lessons, sign-ins,
-mailboxes. The shared `API_AUTH_TOKEN` opens the server; it never shows whose data is whose.
+mailboxes. A token opens the server; it never shows whose data is whose. In the cloud everybody
+gets an own token, which can be taken back without disturbing the others.
 
 A person can copy their key to a second own device in Settings. Whoever has the key sees the
 data, so it must not be given to others.
@@ -56,6 +57,12 @@ deleted after `HISTORY_RETENTION_DAYS`. The history inside the application is no
    - no permission, key, or text of a letter is readable in the database or in the log
 3. **One real mailbox** is connected to the server of the author. It was not used for
    anybody else.
+4. **The published server in the cloud**, with its real database, on 27 December 2026: two
+   invented people with own tokens, and two separate copies of the Windows release with empty
+   data. Nobody saw the history, the export, or the lessons of the other, and foreign entries
+   were not found. After one person was shut out, that token was refused and the other one went on
+   working. A copy saw the history of the other only after the personal key had been carried over.
+   See the [test report](TEST_REPORT.md).
 
 The stand-in proves the separation inside AI Guardian. It does not prove the behaviour of
 Google. That Google gives every account its own permission for the same client is
@@ -69,21 +76,22 @@ computer of the friend, where no server runs. For this reason:
 
 - no server address is built into the releases
 - everything except Gmail, Gemini, DNS, and the lists works without a server
-- for these functions a friend needs a server that is reachable over HTTPS, see
-  [Hosting](HOSTING.md), or an own one, see [Start here](START_HERE.md)
+- for these functions a friend needs a server that is reachable over HTTPS, or an own one, see
+  [Start here](START_HERE.md)
 
-No server has been published.
+Such a server has been running since 27 December 2026: [The server in the cloud](CLOUD_DEPLOYMENT.md).
 
 ## What a friend needs
 
 1. The file `AI-Guardian-Windows.zip` or `AI-Guardian-Android.apk`.
-2. The HTTPS address of a server and its `API_AUTH_TOKEN`. Send them privately. Never send
-   `.env`, a database, or the personal key from Settings.
+2. An invitation: one line with the address of the server and a token for this friend only.
+   `scripts\cloud_people.ps1 -Invite NAME` creates it. Send it privately. Never send `.env`, a
+   database, or the personal key from Settings.
 3. While the Google project is in the state **Testing**: the Gmail address of the friend
    among its test users. Google ends such a permission after 7 days, and the friend signs in
    again.
-4. In the application: **Settings**, address and token; then **Mail protection**,
-   **Connect Gmail**; on a published server also the code from the last page.
+4. In the application: **Connect a server** on the overview, paste the invitation, **Save and
+   check**; then **Connect Gmail** and the code from the last page.
 
 ## Limits
 
