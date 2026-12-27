@@ -60,6 +60,8 @@
 - The links of a pasted message and of the text in a QR code are now compared with the lists of
   phishing sites and with Google Safe Browsing. Until now this happened only for Gmail and for
   single addresses. A known site is also recognised with an unusual port.
+- The link scanner recognises a known dangerous site behind a redirect such as
+  `google.com/url?q=...`. Before, such a link got only a low risk.
 - Messages of Google Classroom are no longer called dangerous. A downloaded list of phishing sites
   names an address that Google itself uses in its notifications. Such entries for the own addresses
   of known services are left out; pages of strangers on their storages are still reported.

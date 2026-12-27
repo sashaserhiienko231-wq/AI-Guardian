@@ -317,9 +317,11 @@ def analyze_url(raw_url: str) -> dict:
         dns = _resolve(ascii_host, port)
         if dns == "unresolved":
             findings.add("DNS_UNRESOLVED")
-    if is_blocklisted(ascii_host):
+    # Known threats are also found behind a redirect.
+    targets = [target for _, target in redirects(text)[:MAX_REDIRECTS]]
+    if is_blocklisted(ascii_host, *(host for _, host in map(_link_score, targets))):
         findings.add("LOCAL_BLOCKLIST")
-    listed = safe_browsing.check(text)
+    listed = safe_browsing.check(text, *targets)
     if listed == "unsafe":
         findings.add("SAFE_BROWSING")
 
