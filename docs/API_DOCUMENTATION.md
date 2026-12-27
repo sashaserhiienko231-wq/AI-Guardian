@@ -44,6 +44,23 @@ There is no password endpoint: passwords are reviewed only in the application.
 for the lists also `stale` or `checking`. `code` names the reason, for example
 `invalid_key`, `limit`, or `timeout`.
 
+Google Safe Browsing is `not_configured` without a key, `connected` after Google has recognised
+its test page, `error` when the settings or the answer are wrong, and `unavailable` when it can
+work again by itself. Its answer adds the diagnosis, never the key or an address:
+
+| Field | Meaning |
+| --- | --- |
+| `key_loaded` | Whether the server found a key |
+| `api_version` | `v5` |
+| `request_sent` | Whether the request left the server |
+| `http_status`, `answer_ms` | Code and time of Google's answer, or `null` |
+| `reason` | Google's own word for a refusal, for example `API_KEY_INVALID` |
+| `last_success_at` | Time of the last real answer |
+| `last_error` | `at`, `code`, `http_status`, `reason`, `latency_ms`, and `sent` of the last failure |
+
+The codes are `invalid_key`, `permission_denied`, `api_disabled`, `limit`, `google_down`,
+`unreachable`, `timeout`, `bad_request`, `unexpected_answer`, and `test_page_not_listed`.
+
 ## History
 
 - `GET /api/v1/history?page&limit&scan_type&q&level&period&sort`

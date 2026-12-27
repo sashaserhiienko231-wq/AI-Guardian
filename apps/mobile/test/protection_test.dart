@@ -1,10 +1,30 @@
+import 'dart:async';
+
+import 'package:ai_guardian/app/design_system.dart';
 import 'package:ai_guardian/app/protection.dart';
 import 'package:ai_guardian/app/providers.dart';
+import 'package:ai_guardian/app/strings.dart';
 import 'package:ai_guardian/services/api_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+
+/// A server that takes its time for a check.
+class _SlowApi extends FakeApi {
+  final answer = Completer<void>();
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path,
+    Map<String, dynamic> body, {
+    Duration? timeout,
+  }) async {
+    final result = await super.post(path, body, timeout: timeout);
+    if (path.contains('/protection/')) await answer.future;
+    return result;
+  }
+}
 
 void main() {
   late FakeApi api;
@@ -137,7 +157,9 @@ void main() {
     expect(find.textContaining('GEMINI_API_KEY=ваш_ключ'), findsOneWidget);
   });
 
-  desktopTest('Safe Browsing without a key leads to the steps', (tester) async {
+  desktopTest('Safe Browsing works as soon as the server has a key', (
+    tester,
+  ) async {
     await start(tester);
     await tapVisible(tester, row(ProtectionSource.safeBrowsing));
     expect(find.text('4.'), findsOneWidget);
@@ -145,10 +167,299 @@ void main() {
       find.textContaining('GOOGLE_SAFE_BROWSING_API_KEY=ваш_ключ'),
       findsOneWidget,
     );
-    api.sources['safe_browsing'] = {'state': 'verified'};
+    expect(find.text('API-ключ не налаштовано'), findsNothing);
+    // The state stays the same, and still every press has an answer.
+    for (var press = 1; press <= 2; press++) {
+      await tapVisible(tester, find.text('Перевірити знову'));
+      expect(api.posts.length, press);
+      expect(api.posts.last.$1, '/api/v1/protection/safe_browsing/check');
+      expect(find.text('API-ключ не налаштовано'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^\d\d:\d\d:\d\d$')), findsOneWidget);
+    }
+    api.sources['safe_browsing'] = FakeApi.safeBrowsing('connected', http: 200);
     await tapVisible(tester, find.text('Перевірити знову'));
+    expect(find.text('Google Safe Browsing підключено'), findsOneWidget);
     expect(find.text('4.'), findsNothing);
-    expect(find.text('Перевірено'), findsWidgets);
+    await tester.tap(find.byTooltip('Закрити'));
+    await tester.pumpAndSettle();
+    expectState(ProtectionSource.safeBrowsing, 'Підключено');
+    expect(find.text('API v5 · 184 мс'), findsOneWidget);
+  });
+
+  for (final (state, code, http, reason, result, shown) in const [
+    (
+      'error',
+      'invalid_key',
+      400,
+      'API_KEY_INVALID',
+      'Помилка авторизації Google API',
+      'HTTP 400 · API_KEY_INVALID',
+    ),
+    (
+      'error',
+      'permission_denied',
+      403,
+      'API_KEY_SERVICE_BLOCKED',
+      'Помилка авторизації Google API',
+      'HTTP 403 · API_KEY_SERVICE_BLOCKED',
+    ),
+    (
+      'error',
+      'api_disabled',
+      403,
+      'SERVICE_DISABLED',
+      'Safe Browsing API не ввімкнено',
+      'HTTP 403 · SERVICE_DISABLED',
+    ),
+    (
+      'unavailable',
+      'limit',
+      429,
+      'RESOURCE_EXHAUSTED',
+      'Перевищено ліміт запитів',
+      'HTTP 429 · RESOURCE_EXHAUSTED',
+    ),
+    (
+      'unavailable',
+      'unreachable',
+      null,
+      '',
+      'Google Safe Browsing тимчасово недоступний',
+      'unreachable',
+    ),
+    (
+      'unavailable',
+      'google_down',
+      503,
+      'UNAVAILABLE',
+      'Google Safe Browsing тимчасово недоступний',
+      'HTTP 503 · UNAVAILABLE',
+    ),
+    (
+      'error',
+      'unexpected_answer',
+      200,
+      '',
+      'Google дав неочікувану відповідь',
+      'HTTP 200 · unexpected_answer',
+    ),
+    (
+      'error',
+      'test_page_not_listed',
+      200,
+      '',
+      'Google дав неочікувану відповідь',
+      'HTTP 200 · test_page_not_listed',
+    ),
+  ]) {
+    desktopTest(
+      'Safe Browsing explains "$code" on the card and in its details',
+      (tester) async {
+        api.sources['safe_browsing'] = FakeApi.safeBrowsing(
+          state,
+          code: code,
+          http: http,
+          reason: reason,
+        );
+        await start(tester);
+        final card = row(ProtectionSource.safeBrowsing);
+        expect(
+          find.descendant(of: card, matching: find.text(result)),
+          findsOneWidget,
+        );
+        await tapVisible(
+          tester,
+          find.descendant(
+            of: card,
+            matching: find.byTooltip('Перевірити знову'),
+          ),
+        );
+        expect(find.text('$result · $shown'), findsOneWidget);
+        await tapVisible(tester, card);
+        await tapVisible(tester, find.text('Перевірити знову'));
+        expect(find.text(result), findsNWidgets(2), reason: 'card and details');
+        expect(
+          find.textContaining(RegExp(':\\d\\d · $shown\$')),
+          findsOneWidget,
+        );
+        // Something to do is said for every failure, not only for the internet.
+        expect(
+          find.textContaining('Перевірте інтернет'),
+          code == 'unreachable' ? findsOneWidget : findsNothing,
+        );
+        expect(api.posts.length, 2);
+      },
+    );
+  }
+
+  desktopTest('the card of Safe Browsing checks and leads to the setup', (
+    tester,
+  ) async {
+    await start(tester);
+    final card = row(ProtectionSource.safeBrowsing);
+    Finder button(String name) =>
+        find.descendant(of: card, matching: find.byTooltip(name));
+    api.sources['safe_browsing'] = FakeApi.safeBrowsing('connected', http: 200);
+    await tapVisible(tester, button('Перевірити знову'));
+    expect(api.posts.single.$1, '/api/v1/protection/safe_browsing/check');
+    expect(find.text('Google Safe Browsing підключено'), findsOneWidget);
+    expectState(ProtectionSource.safeBrowsing, 'Підключено');
+
+    // The steps are there although everything works.
+    await tapVisible(tester, button('Налаштувати ключ'));
+    expect(find.text('4.'), findsOneWidget);
+    expect(find.text('Налаштувати ключ'), findsNothing);
+    await tester.tap(find.byTooltip('Закрити'));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, card);
+    expect(find.text('4.'), findsNothing);
+    await tapVisible(tester, find.text('Налаштувати ключ'));
+    expect(find.text('4.'), findsOneWidget);
+    // The other cards have no buttons of their own.
+    expect(find.byTooltip('Перевірити знову'), findsOneWidget);
+  });
+
+  desktopTest('a second press during a check sends nothing', (tester) async {
+    final slow = _SlowApi();
+    final app = await TestApp.create(api: slow);
+    await app.pump(tester);
+    final card = find.descendant(
+      of: row(ProtectionSource.safeBrowsing),
+      matching: find.byTooltip('Перевірити знову'),
+    );
+    await tester.ensureVisible(card);
+    await tester.tap(card);
+    await tester.pump();
+    expectState(ProtectionSource.safeBrowsing, 'Перевіряємо…');
+    await tester.tap(card, warnIfMissed: false);
+    await pumpFor(tester, const Duration(seconds: 1));
+    expect(find.byTooltip('Закрити'), findsNothing, reason: 'nothing opens');
+    // Also not from the details of the same source.
+    await tester.ensureVisible(row(ProtectionSource.safeBrowsing));
+    await tester.pump();
+    await tester.tap(row(ProtectionSource.safeBrowsing));
+    await pumpFor(tester, const Duration(seconds: 1));
+    final button = find.widgetWithText(SecondaryButton, 'Перевірити знову');
+    expect(tester.widget<SecondaryButton>(button).busy, isTrue);
+    expect(
+      find.descendant(
+        of: button,
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(button, warnIfMissed: false);
+    await tester.pump();
+    expect(slow.posts.length, 1);
+
+    slow.sources['safe_browsing'] = FakeApi.safeBrowsing(
+      'connected',
+      http: 200,
+    );
+    slow.answer.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<SecondaryButton>(button).busy, isFalse);
+    expect(find.text('Підключено'), findsWidgets);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(slow.posts.length, 2);
+  });
+
+  desktopTest('the way to Google is shown step by step', (tester) async {
+    Finder fact(String name, String value) => find.byWidgetPredicate(
+      (widget) =>
+          widget is FactRow &&
+          widget.label == name &&
+          widget.value.contains(value),
+      description: '$name: $value',
+    );
+    api.sources['safe_browsing'] = FakeApi.safeBrowsing(
+      'connected',
+      http: 200,
+      success: '2025-11-20T10:00:00Z',
+      error: {
+        'at': '2025-11-19T10:00:00Z',
+        'code': 'invalid_key',
+        'http_status': 400,
+        'reason': 'API_KEY_INVALID',
+      },
+    );
+    await start(tester);
+    await tapVisible(tester, row(ProtectionSource.safeBrowsing));
+    for (final (name, value) in const [
+      ('Сервер', 'Підключено · http://localhost'),
+      ('Ключ на сервері', 'знайдено'),
+      ('Версія API', 'v5'),
+      ('Запит до Google', 'надіслано'),
+      ('Відповідь Google', 'HTTP 200 · 184 мс'),
+      ('Остання успішна перевірка', '20 лист. 2025'),
+      (
+        'Остання помилка',
+        ' · Помилка авторизації Google API · HTTP 400 · API_KEY_INVALID',
+      ),
+    ]) {
+      expect(fact(name, value), findsOneWidget, reason: name);
+    }
+
+    api.sources['safe_browsing'] = FakeApi.safeBrowsing(
+      'unavailable',
+      code: 'unreachable',
+      sent: false,
+    );
+    await tapVisible(tester, find.text('Перевірити знову'));
+    expect(fact('Запит до Google', 'не надіслано'), findsOneWidget);
+    expect(fact('Відповідь Google', 'немає'), findsOneWidget);
+    expect(fact('Остання помилка', ''), findsNothing);
+
+    // The server itself is the broken step.
+    api.failure = apiFailure;
+    await tapVisible(tester, find.text('Перевірити знову'));
+    expect(fact('Сервер', 'Тимчасово недоступно'), findsOneWidget);
+    expect(fact('Версія API', ''), findsNothing);
+  });
+
+  desktopTest('a server without the diagnosis still shows the state', (
+    tester,
+  ) async {
+    api.sources['safe_browsing'] = {
+      'state': 'verified',
+      'code': '',
+      'checked_at': '2025-11-20T10:00:00Z',
+    };
+    await start(tester);
+    expectState(ProtectionSource.safeBrowsing, 'Перевірено');
+    await tapVisible(tester, row(ProtectionSource.safeBrowsing));
+    expect(find.text('Версія API'), findsNothing);
+    await tapVisible(tester, find.text('Перевірити знову'));
+    expect(find.text('Google Safe Browsing підключено'), findsOneWidget);
+  });
+
+  desktopTest('the result stays in view in a low window', (tester) async {
+    final app = await TestApp.create(api: api);
+    await app.pump(tester, size: const Size(1100, 480));
+    await tapVisible(tester, row(ProtectionSource.safeBrowsing));
+    await tapVisible(tester, find.text('Перевірити знову'));
+    // Without scrolling both can be pressed or read.
+    expect(find.text('API-ключ не налаштовано').hitTestable(), findsOneWidget);
+    expect(find.text('Перевірити знову').hitTestable(), findsOneWidget);
+  });
+
+  desktopTest('every other source answers a press too', (tester) async {
+    await start(tester);
+    for (final (source, result) in const [
+      (ProtectionSource.rules, 'Правила на пристрої: Готово'),
+      (ProtectionSource.server, 'Сервер: Підключено'),
+      (ProtectionSource.dns, 'Перевірка DNS: Готово'),
+      (ProtectionSource.blocklist, 'Список блокування: Готово'),
+      (ProtectionSource.gemini, 'Gemini API: Підключено'),
+    ]) {
+      await tapVisible(tester, row(source));
+      expect(find.text(result), findsNothing);
+      await tapVisible(tester, find.text('Перевірити знову'));
+      expect(find.text(result), findsOneWidget);
+      await tester.tap(find.byTooltip('Закрити'));
+      await tester.pumpAndSettle();
+    }
   });
 
   desktopTest('the blocklist names its sources, dates and failures', (
@@ -164,6 +475,22 @@ void main() {
       findsOneWidget,
     );
   });
+
+  test(
+    'no missing setting asks for a restart: the server reads them again',
+    () {
+      for (final uk in [true, false]) {
+        final strings = AppStrings(uk);
+        final steps = [
+          for (final source in ProtectionSource.values)
+            ...strings.sourceSetup(source, needsServer: false),
+          strings.aiError('not_configured')!,
+        ];
+        expect(steps.where((step) => step.contains('.env')), hasLength(4));
+        expect(steps.join(), isNot(matches(RegExp('restart|перезапуст'))));
+      }
+    },
+  );
 
   desktopTest('a test that could not start is no result', (tester) async {
     await start(tester);

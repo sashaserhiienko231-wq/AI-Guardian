@@ -18,8 +18,14 @@ the application.
 
 ## Server
 
-Copy `.env.example` to `.env` in the project root. Variables of the process take
-precedence over the file.
+Copy `.env.example` to `.env` in the project root. The server finds this file from every
+folder in which it is started, and its first lines name the file and the keys that it found,
+never their values. `backend/.env` is an optional second file; its values win. Variables of the
+process win over both files.
+
+A change of the file works without a restart, from the next request of the application. Only
+`DATABASE_URL`, `CORS_ORIGINS`, and `API_PRODUCTION` need one. `scripts\start_backend.ps1`
+replaces a server that still runs, so the old one does not go on with old code.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -62,16 +68,18 @@ from a setting alone. Tap a source to see the reason, the last check, and what t
 | Label | Meaning |
 | --- | --- |
 | Ready | The source was tried and works |
-| Verified | Gemini generated an answer in the last 24 hours, or Safe Browsing recognised Google's test page |
-| Connected | The service accepts the connection, but it has not been fully tried |
-| Not set up | A key is missing; the application works without this source |
-| Sign-in required | Gmail has to be connected, or connected again |
+| Verified | Gemini generated an answer in the last 24 hours |
+| Connected | The service accepts the connection. For Safe Browsing: Google has just recognised its own test page |
+| Not configured | A key is missing; the application works without this source |
+| Sign-in needed | Gmail has to be connected, or connected again |
 | Connection error | The service refused, for example because of a wrong key |
 | Temporarily unavailable | No connection, a timeout, or a used-up limit |
 
 ### Google Safe Browsing
 
-Optional. Google's list of dangerous pages, free for non-commercial use.
+Optional. Google's list of dangerous pages, free for non-commercial use. The server uses
+[version 5](https://developers.google.com/safe-browsing/reference/rest/v5/urls/search) of the
+interface.
 
 1. Open the [Safe Browsing API](https://console.cloud.google.com/apis/library/safebrowsing.googleapis.com)
    in the Google Cloud console, choose a project, and press **Enable**.
@@ -79,13 +87,35 @@ Optional. Google's list of dangerous pages, free for non-commercial use.
    **API key**.
 3. Open the key. Under **API restrictions**, choose **Restrict key** and **Safe Browsing
    API**. Do not reuse the key of Gemini.
-4. Paste it after `GOOGLE_SAFE_BROWSING_API_KEY=` in `.env` and restart the server.
-5. In the application, tap **Google Safe Browsing**, then **Check again**. The server asks
-   about [Google's own test page](https://testsafebrowsing.appspot.com) and about a harmless
-   one. Only when both answers are right does the source become "Verified".
+4. Paste it after `GOOGLE_SAFE_BROWSING_API_KEY=` in `.env` and save the file.
+5. In the application, press the round arrow on the card **Google Safe Browsing**. The server
+   asks Google about one of [its own test pages](https://testsafebrowsing.appspot.com) and
+   about a harmless one. Only when Google names exactly the test page does the source become
+   "Connected".
 
-The key stays on the server. "Not listed" never makes a site safe, because new pages are
-listed with a delay.
+Every press ends with a message:
+
+| Message | What to do |
+| --- | --- |
+| Google Safe Browsing is connected | Nothing |
+| The API key is not configured | The line in `.env` is empty, misspelled, or begins with `#`, or the file was not saved |
+| Google API authorization error | `API_KEY_INVALID`: copy the key again. Another code: allow the Safe Browsing API in the restrictions of the key |
+| The Safe Browsing API is not enabled | Step 1, in the project to which the key belongs |
+| The limit of requests is exceeded | Wait. The server asks nothing more for a minute |
+| Google Safe Browsing is temporarily unavailable | The server cannot reach Google, or Google reports a failure |
+| Google gave an unexpected answer | Update the server; if that does not help, report the code |
+
+Tap the card to see the whole way to Google: the server, the key (only whether it was found),
+the version, the request, the HTTP code and time of the answer, the last success, and the last
+error. The button with the sliders shows the steps above.
+
+The key stays on the server and appears in no log. A failed request never counts as "not
+dangerous". "Not listed" never makes a site safe, because new pages are listed with a delay.
+
+> Google works to provide the most accurate and up-to-date information about unsafe web
+> resources. However, Google cannot guarantee that its information is comprehensive and
+> error-free: some risky sites may not be identified, and some safe sites may be identified in
+> error.
 
 ### Lists of phishing sites
 
@@ -120,7 +150,8 @@ as described in [Hosting](HOSTING.md).
 
 ## What leaves the server
 
-- `GOOGLE_SAFE_BROWSING_API_KEY` set: the checked address goes to Google.
+- `GOOGLE_SAFE_BROWSING_API_KEY` set: checked addresses and the links of checked messages go
+  to Google, without a sign-in name, a port, and the part after `#`.
 - Gemini or OpenAI: the question and the recent conversation go to Google or OpenAI.
   Google may use content of the free Gemini plan to improve its products.
 - Gmail: messages are read from Google. A shortened text without links and numbers goes

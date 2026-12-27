@@ -2,15 +2,14 @@
 import socket
 import time
 
-import httpx
 import pytest
 
 from app.services import security
 from app.services.rules import UrlValidationError
 from app.services.security import (
-    analyze_email, analyze_qr_offline, analyze_url, analyze_url_offline, check_safe_browsing,
-    extract_links,
+    analyze_email, analyze_qr_offline, analyze_url, analyze_url_offline, extract_links,
 )
+from test_safe_browsing import browsing  # noqa: F401 (a fixture)
 
 
 def codes(result):
@@ -125,48 +124,14 @@ def test_redirect_parameter_is_detected(url):
 
 # --- Safe Browsing ----------------------------------------------------------
 
-GOOGLE_THREAT_TYPES = {
-    "MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE", "POTENTIALLY_HARMFUL_APPLICATION",
-}
-
-
-def _google_answers(monkeypatch, status, payload):
-    sent = []
-
-    def fake_post(url, **kwargs):
-        sent.append((url, kwargs))
-        return httpx.Response(status, json=payload, request=httpx.Request("POST", url))
-
-    monkeypatch.setenv("GOOGLE_SAFE_BROWSING_API_KEY", "test-key")
-    monkeypatch.setattr(security.httpx, "post", fake_post)
-    return sent
-
-
-def test_safe_browsing_request_is_valid_and_hides_the_key(monkeypatch):
-    sent = _google_answers(monkeypatch, 200, {})
-    assert check_safe_browsing("https://site.com/") == "clean"
-    url, kwargs = sent[0]
-    assert "test-key" not in url
-    assert set(kwargs["json"]["threatInfo"]["threatTypes"]) <= GOOGLE_THREAT_TYPES
-
-
-def test_safe_browsing_match_is_critical(monkeypatch):
-    _google_answers(monkeypatch, 200, {"matches": [{"threatType": "MALWARE"}]})
-    result = analyze_url("https://site.com/")
-    assert "SAFE_BROWSING" in codes(result)
-    assert result["risk_category"] == "Critical"
-
-
 @pytest.mark.parametrize("url", ["https://brand-new-shop.com/pay", "https://8.8.8.8/pay"])
-def test_an_address_that_google_does_not_list_is_not_confirmed(monkeypatch, url):
-    _google_answers(monkeypatch, 200, {})
+def test_an_address_that_google_does_not_list_is_not_confirmed(browsing, url):
     result = analyze_url(url)
     assert result["checks"]["safe_browsing"] == "clean"
     assert result["risk_category"] != "Safe"
 
 
-def test_official_domain_stays_confirmed_with_safe_browsing(monkeypatch):
-    _google_answers(monkeypatch, 200, {})
+def test_official_domain_stays_confirmed_with_safe_browsing(browsing):
     assert analyze_url("https://www.paypal.com/signin")["risk_category"] == "Safe"
 
 
@@ -184,8 +149,8 @@ def test_pages_that_anyone_can_publish_are_never_confirmed(url):
 
 
 @pytest.mark.parametrize("status", [400, 403, 429, 500])
-def test_failed_safe_browsing_is_not_a_clean_result(monkeypatch, status):
-    _google_answers(monkeypatch, status, {"error": {}})
+def test_failed_safe_browsing_is_not_a_clean_result(browsing, status):
+    browsing.failure = (status, {"error": {}})
     result = analyze_url("https://site.com/")
     assert result["checks"]["safe_browsing"] == "unavailable"
     assert result["risk_category"] == "UNKNOWN"

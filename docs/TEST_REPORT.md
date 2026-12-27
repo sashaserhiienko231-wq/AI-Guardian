@@ -1,16 +1,17 @@
 # Test Report
 
-Version 3.0.0, 26 December 2026. Windows 11 Pro (build 26300), Flutter 3.41.5,
+Version 3.0.0, 27 December 2026. Windows 11 Pro (build 26300), Flutter 3.41.5,
 Python 3.12.
 
 ## Automatic checks
 
 | Check | Result |
 | --- | --- |
-| Server tests with SQLite and the newest libraries a new installation gets | 456 passed |
-| Server tests with PostgreSQL 16 | 456 passed |
+| Server tests with SQLite and the newest libraries a new installation gets | 516 passed |
+| The same questions to the real Google Safe Browsing | 14 passed |
+| Server tests with PostgreSQL 16 | 456 passed on 26 December. The change of Google Safe Browsing came later and does not touch the database |
 | `flutter analyze` | No issues |
-| Application tests | 464 passed. 82 of them draw every page and state with the real fonts |
+| Application tests | 479 passed. 82 of them draw every page and state with the real fonts |
 | Text contrast of both themes on every surface | At least 4.5 : 1 |
 | Two people on a separately running server | 24 of 24 checks, see the [audit](MULTI_USER_AUDIT.md) |
 | Integration test in the real Windows application with a running server | 8 passed |
@@ -22,18 +23,22 @@ Python 3.12.
 The automatic tests of Gemini, the sign-in at Google, and Gmail use prepared answers in the
 format of the official documentation. The real services were tried separately, see below.
 
+Repeated on 27 December with the final code: the tests of the server and of the application,
+`flutter analyze`, the integration test, both builds, and the search for private values. The
+other rows are from 26 December.
+
 ## Builds
 
 | File | Result |
 | --- | --- |
-| `build/AI-Guardian-Windows.zip` | Built with `scripts/build_windows.ps1`, 17,216,503 bytes |
-| `build/AI-Guardian-Android.apk` | Built with `scripts/build_android.ps1`, 83,857,451 bytes |
+| `build/AI-Guardian-Windows.zip` | Built with `scripts/build_windows.ps1`, 17,226,490 bytes |
+| `build/AI-Guardian-Android.apk` | Built with `scripts/build_android.ps1`, 83,955,755 bytes |
 
 SHA-256:
 
 ```text
-ab52e3d3dd03dd4650399507db9943836d6b93dd5bd55454a35ba57189e0bafa  AI-Guardian-Windows.zip
-26fa597c428f808b6c0e8908be45f4d4711a4a1ae87ca228fe4ad0198ad95464  AI-Guardian-Android.apk
+002b40b41c91168e4039a8a0c32f39546e143c12a3ac08029d4be4573e1cd0b8  AI-Guardian-Windows.zip
+a91e0ff22ccd3d0fc40a62bdd75bb9ede422e11176b9455d28b51d834b2e8b8e  AI-Guardian-Android.apk
 ```
 
 The APK has the debug certificate and must not be published. The Windows files are not
@@ -46,7 +51,8 @@ server address.
 
 ## Speed and size of the new design
 
-The same computer and the same data as before the new design. Windows: the release with a server
+Measured on 26 December with the build of that day, on the same computer and with the same data
+as before the new design. Windows: the release with a server
 and 90 checks. Android: the release on an emulator with Android 16.
 
 | Measurement | Before | After |
@@ -78,11 +84,33 @@ keeps only the used icons.
 | Gemini API | An invented key | Google refused it; "Connection error" |
 | Gmail | The connected mailbox after the update of the database | Still connected. The server itself started the checks every 15 minutes, without an error. A new person on the same server sees "Sign-in required" |
 | DNS | Existing and invented names | Existing ones resolved, invented ones not |
-| Google Safe Browsing | No key exists | "Not set up". An invented key was refused by Google: "Connection error". **Recognising dangerous pages was not tried** |
+| Google Safe Browsing | The real key, on 27 December | "Connected": Google recognised its own test page, see the next section |
 | Lists of phishing sites | Real download, twice | 147,675 domains from CERT Polska and Phishing Army in 5 seconds. A listed address got 70 of 100; four well-known sites were not affected |
 
 Damaged downloads, unavailable sources of the lists, and all other errors of Google were
 tested with prepared answers only.
+
+## Google Safe Browsing with the real key
+
+Running servers with their own settings files sent these requests on 26 and 27 December 2026 through
+version 5 of the API. The page of the tests was never opened: only Google was asked about it.
+
+| Case | Answer |
+| --- | --- |
+| Harmless page `https://www.google.com/` | HTTP 200, `clean`, risk 0 of 100 |
+| Test page of Google `http://testsafebrowsing.appspot.com/s/phishing.html` | HTTP 200, `unsafe`, risk 100 of 100 |
+| Start page `https://testsafebrowsing.appspot.com/` | HTTP 200, `clean`. Google lists single pages of this site and not its table of contents |
+| Broken address `http://site.com:99999999/` | HTTP 422, `INVALID_PORT`. Nothing was sent to Google |
+| Empty address | HTTP 422. Nothing was sent to Google |
+| Wrong key | Google: HTTP 400, `API_KEY_INVALID`. The source shows an error, and an address is `unavailable` |
+| No key | `not_configured`. Nothing was sent to Google |
+| Google cannot be reached | `unavailable` after 5.5 seconds with one repetition |
+| Google does not answer in time | `unavailable` after 5.5 seconds |
+| A key written into `.env` while the server runs | The next press of "Check again" leads from "not configured" to "connected" |
+
+Without an answer of Google an address was never called clean. Neither the key nor a checked
+address appeared in the log of the server. A used-up limit (HTTP 429) was not provoked at
+Google; it was tested with a prepared answer only.
 
 ## Other real services
 
@@ -93,7 +121,23 @@ tested with prepared answers only.
 
 ## Checked by hand in the release builds
 
-Windows, the last build with the new design, started from the unpacked archive:
+Google Safe Browsing on 27 December, in the builds above and with a running server:
+
+- Windows and Android 16 (emulator): "Check again" without a key, with a wrong key, and with the
+  real key, each written into `.env` while the server was running. Every press showed its result:
+  "The API key is not configured", "Google API authorization error · HTTP 400 · API_KEY_INVALID",
+  and "Google Safe Browsing is connected"
+- Windows: the connection of the server to Google was cut. The card said "Temporarily
+  unavailable", a second press during the check sent nothing, and the next press after the
+  repair said "connected"
+- Windows and Android: a check of Google's test page gave a critical risk, 100 of 100, with the
+  sign "Reported by Google Safe Browsing"
+- Windows and Android: the address of the server, the history, and the state were still there
+  after a new start. On Android the build was installed over the previous one
+- Android: the card and its message in both themes
+- Windows with the server and the settings of the author: 7 of 7 sources work
+
+Windows, the build of 26 December with the new design, started from the unpacked archive:
 
 - as a new person with empty data: the first start invites to check something and to connect
   an own Gmail; no address, server, or history is present
@@ -101,7 +145,7 @@ Windows, the last build with the new design, started from the unpacked archive:
   weak password, the list of the running programs, and one answer of the real Gemini (3 seconds)
 - all pages in windows of 1366 x 768, 1600 x 900, and 1920 x 1080 (one of the builds before)
 
-Android 16 (emulator), the last build with the new design:
+Android 16 (emulator), the build of 26 December with the new design:
 
 - installed over the previous build: the history, the finished lesson, and the settings stayed
 - all pages in both themes on 1080 x 2400, with a server and a check of an imitated address
@@ -126,7 +170,7 @@ about 246 MB.
 
 - The sign-in of a second real Google account. The separation of two people was tested with a
   stand-in for Google
-- Google Safe Browsing with a real key
+- A used-up limit at Google Safe Browsing with the real service
 - A real mailbox: a new message found by a repeated check, and disconnecting
 - Google Cloud Run itself, a public HTTPS server, and announcements through Pub/Sub: nothing
   was published. The range of proxy addresses in `cloudrun.yaml` has to be confirmed there,

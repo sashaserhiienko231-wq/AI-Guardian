@@ -32,6 +32,9 @@
   only marked programs were listed.
 - Assistant: earlier dialogs of the session, the time of an answer, and "send again".
 - History: sorting by the headings of the table and a view of every check.
+- The card of Google Safe Browsing has its own buttons for a check and the setup. The details
+  show every step of the way to Google: the key, the request, the answer, its time, the last
+  success, and the last error.
 
 ### Fixed
 
@@ -51,6 +54,13 @@
 - An error in one mailbox no longer stops the automatic check of the others.
 - "Ready" was shown for DNS and the server without asking them, and Gemini stayed "not
   checked" after a successful check.
+- Google Safe Browsing stayed "Not set up" after the key was written into `.env`: the server
+  read this file only at its start. A changed file now works from the next request.
+- "Check again" showed nothing when the state stayed the same. Every press now ends with the
+  result, its reason, and the time.
+- `scripts/start_backend.ps1` failed while an older server was running, which then went on with
+  the old settings. The script now replaces it.
+- A link that cannot be checked no longer hides a dangerous one next to it from Google.
 
 ### Security
 
@@ -63,6 +73,10 @@
   themes, own fonts and icons inside of the application, navigation in groups, layouts for
   phones and for windows of every size, and a new mark of the application.
 - Settings have sections, and other pages open the right one directly.
+- Google Safe Browsing is asked through version 5 of the API; version 4 is deprecated. The key
+  is sent in a header and never appears in an address.
+- The pages of the link and message checks say that the server also asks Google about the links
+  when Safe Browsing is connected.
 - A created password stays hidden until it is shown on purpose.
 - The title bar of Windows 11 has the colour of the chosen theme.
 - The server needs the header `X-Mailbox-Key` for the history, statistics, and lessons. Rows
