@@ -7,11 +7,11 @@ Python 3.12.
 
 | Check | Result |
 | --- | --- |
-| Server tests with SQLite and the newest libraries a new installation gets | 516 passed |
-| The same questions to the real Google Safe Browsing | 14 passed |
-| Server tests with PostgreSQL 16 | 456 passed on 26 December. The change of Google Safe Browsing came later and does not touch the database |
+| Server tests with SQLite and the newest libraries a new installation gets | 546 passed |
+| Questions to the real Google Safe Browsing | 14 passed. Without a key, as on GitHub, they are skipped |
+| Server tests with PostgreSQL 18, on GitHub | 546 passed |
 | `flutter analyze` | No issues |
-| Application tests | 479 passed. 82 of them draw every page and state with the real fonts |
+| Application tests | 491 passed. More than 80 of them draw every page and state with the real fonts |
 | Text contrast of both themes on every surface | At least 4.5 : 1 |
 | Two people on a separately running server | 24 of 24 checks, see the [audit](MULTI_USER_AUDIT.md) |
 | Integration test in the real Windows application with a running server | 8 passed |
@@ -25,20 +25,20 @@ format of the official documentation. The real services were tried separately, s
 
 Repeated on 27 December with the final code: the tests of the server and of the application,
 `flutter analyze`, the integration test, both builds, and the search for private values. The
-other rows are from 26 December.
+other rows are from the day before.
 
 ## Builds
 
 | File | Result |
 | --- | --- |
-| `build/AI-Guardian-Windows.zip` | Built with `scripts/build_windows.ps1`, 17,226,490 bytes |
+| `build/AI-Guardian-Windows.zip` | Built with `scripts/build_windows.ps1`, 17,232,419 bytes |
 | `build/AI-Guardian-Android.apk` | Built with `scripts/build_android.ps1`, 83,955,755 bytes |
 
 SHA-256:
 
 ```text
-002b40b41c91168e4039a8a0c32f39546e143c12a3ac08029d4be4573e1cd0b8  AI-Guardian-Windows.zip
-a91e0ff22ccd3d0fc40a62bdd75bb9ede422e11176b9455d28b51d834b2e8b8e  AI-Guardian-Android.apk
+8c4d9bd65d7cdf59fdd95f5d4034eaff8926ace425976181095c8eaf5a5648f1  AI-Guardian-Windows.zip
+5473548b770b06ecaf97ec6fbabd19d23144ff58e50e019cf9bced4d5ed3bbba  AI-Guardian-Android.apk
 ```
 
 The APK has the debug certificate and must not be published. The Windows files are not
@@ -48,6 +48,59 @@ Every file inside both releases was searched for the values of `.env`, the clien
 the connected address, the encrypted permission, stored senders and subjects, the names of
 user folders, and the usual patterns of keys. Neither contains any of them, a database, or a
 server address.
+
+## The server in the cloud
+
+The published server `https://ai-guardian-772808312253.us-central1.run.app`, checked over the
+internet on 27 December 2026. Nothing in this section is a stand-in.
+
+| Check | Result |
+| --- | --- |
+| Start on Cloud Run | `/health` and `/ready` answer 200, version `3.0.0-d546530`, valid certificate. `http://` leads to `https://` |
+| From another network | Asked from a computer of Google: `/health` 200, `/ready` 200, `/session` without a token 401 |
+| Strangers | 33 routes answer 401 without a token and with a wrong one. A forged message of Google gets 404, a forged return from the sign-in 400. No description of the interface |
+| Limits | Of 150 quick requests of a stranger 83 were refused with 429, although each named another address in `X-Forwarded-For`. People with a token noticed nothing. A body of 2 MB: 413, also without a declared length |
+| PostgreSQL at Neon | Version 18, connection encrypted, tables created by the migrations |
+| Google Safe Browsing | Connected. Google's test page: `unsafe`, risk 100 of 100; a harmless page: `clean` |
+| Gemini | Answered in Ukrainian and remembered a word from the question before. One answer took 22 seconds |
+| DNS and lists of phishing sites | Ready, 147,335 domains |
+| Two people with own tokens and keys | Separate history, lessons, and export; foreign entries: 404. Each gets an own sign-in at Google, which asks only for `gmail.readonly` |
+| Restart | The history and the lessons were still there after three new versions had started |
+| Shutting a person out | Their token was refused at once, the tokens of the others went on working |
+| Redirect address | The real sign-in page of Google accepts it and refuses another one |
+| Log of Google | 1,164 entries searched for 25 values: no secret, token, personal key, checked address, or sign-in code |
+| Memory | About 330 of 512 MB |
+| First answer after a pause | 18.6 seconds after 17 minutes without a request, because the server and the database had been asleep. The next answers: 0.25 to 0.35 seconds |
+
+The released Windows program, two separate copies with empty data, as on two new laptops:
+
+- nothing has to be installed: started without Java and without any tools in the path, the program
+  loaded only libraries of Windows and of its own archive
+- a whole message with an invitation, pasted into the middle of the old address: the program found
+  the address and hid the token. While the server was waking up, it explained the wait. The token was
+  an invented one, and the program said that the server refused it
+- connected by a pasted invitation and by one typed by hand; the connection was still there after
+  a new start; 6 of 7 sources worked, the seventh was Gmail, which nobody had connected
+- one copy checked Google's test page: critical risk, reported by Google Safe Browsing. The history
+  of the other copy stayed empty until the personal key had been carried over
+- the real Gemini answered a question in Ukrainian
+- **Delete my data**: the program said that the data is deleted and disconnected itself; the other
+  copy with the same personal key had an empty history afterwards
+
+The released Android program on a virtual phone with Android 16: it divided an invitation into the
+address and the token and reached the server over HTTPS. The token was an invented one, so the
+server refused it, and the program said exactly that. The address was still there after a restart,
+and a forged address of PayPal was recognised without the server: critical risk.
+
+All data of these checks was deleted afterwards; the tables of the server were empty.
+
+These checks found mistakes, which are corrected:
+
+- an invitation typed by hand lost the end of its token
+- an invitation pasted beside the old address, or copied together with other words of a message,
+  was not recognised or gave a wrong token
+- the settings called a server unavailable that had only refused the token
+- in some consoles the script put an invisible mark in front of a stored secret
 
 ## Speed and size of the new design
 
@@ -172,9 +225,13 @@ about 246 MB.
   stand-in for Google
 - A used-up limit at Google Safe Browsing with the real service
 - A real mailbox: a new message found by a repeated check, and disconnecting
-- Google Cloud Run itself, a public HTTPS server, and announcements through Pub/Sub: nothing
-  was published. The range of proxy addresses in `cloudrun.yaml` has to be confirmed there,
-  see [Hosting](HOSTING.md)
+- A second real laptop. Two separate copies of the program on one computer were used instead
+- The sign-in of a real Gmail account through the server in the cloud. The mailbox of the author
+  was connected to the server on this computer
+- The Android program with a valid token in the cloud. The code is the same as on Windows
+- A failure of the database in the cloud. It was tested on this computer: the checks of links go on,
+  and the application says that the database does not answer
+- Announcements of Gmail through Pub/Sub
 - Docker: not installed on this computer
 - A physical Android phone, a real camera, ARM processors, and Android versions older than 16
 - Notifications on Windows with a real message

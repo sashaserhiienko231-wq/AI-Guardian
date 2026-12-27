@@ -5,7 +5,7 @@ Google Cloud Run with a free PostgreSQL database at Neon. Your own computer can 
 
 | Part | Where |
 | --- | --- |
-| Address | SERVER_ADDRESS |
+| Address | `https://ai-guardian-772808312253.us-central1.run.app` |
 | Google Cloud | Project `ai-guardian-518913`, region `us-central1` |
 | Database | Neon Free, PostgreSQL 18, region AWS US East 2 (Ohio) |
 
@@ -27,8 +27,8 @@ AI Guardian on Windows and Android
        -> Gemini, Google Safe Browsing, Gmail (read-only), DNS, lists of phishing sites
 ```
 
-After a pause, the first answer takes some seconds, because the server and the database have
-to wake up. The checks on the device do not wait for it.
+After a pause, the first answer takes about 20 seconds, because the server and the database have
+to wake up. A check in the application waits for it and explains the reason after some seconds.
 
 ## Connect a second laptop
 
@@ -88,8 +88,8 @@ a check when one is due, at the pause that each person chooses: 30 minutes or mo
 ## Gmail
 
 - Redirect address of the [OAuth client](https://console.cloud.google.com/auth/clients):
-  `SERVER_ADDRESS/api/v1/mail/callback`. The address of the server on your computer stays next to
-  it, so both work.
+  `https://ai-guardian-772808312253.us-central1.run.app/api/v1/mail/callback`.
+  The address of the server on your computer stays next to it, so both work.
 - The registration is in the state **Testing**: only listed test users can sign in, at most 100,
   and Google ends every permission after 7 days. The application then asks to connect again.
 - What has to be done before everybody could sign in: [Google sign-in for everybody](GOOGLE_PRODUCTION.md).

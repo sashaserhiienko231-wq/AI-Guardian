@@ -81,7 +81,7 @@ The limits need the real address of each client. The server takes it from the
 | Docker Compose, proxy on the same computer | `10.201.83.1`, the gateway of the Compose network, already set |
 | Docker Compose, proxy in another container | Set `TRUSTED_PROXY_IP` to the address of that container |
 | uvicorn, proxy on another computer | Set `FORWARDED_ALLOW_IPS` to its address |
-| Google Cloud Run | `169.254.0.0/16`, set in `cloudrun.yaml` |
+| Google Cloud Run | `169.254.0.0/16`, set in `cloudrun.yaml` and confirmed on the running server |
 
 Never use `*`: then anyone can invent an address and avoid the limits. For the same
 reason keep the port of the container on `127.0.0.1`. The proxy has to add the address
