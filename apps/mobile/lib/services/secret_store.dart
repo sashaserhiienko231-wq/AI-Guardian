@@ -60,10 +60,17 @@ class SystemSecretStore implements SecretStore {
       _guard(() async => await _storage.read(key: key) ?? '');
 
   static Future<void> _write(String key, String value) => _guard(
-    () => value.isEmpty
-        ? _storage.delete(key: key)
-        : _storage.write(key: key, value: value),
+    () => value.isEmpty ? _delete(key) : _storage.write(key: key, value: value),
   );
+
+  static Future<void> _delete(String key) async {
+    try {
+      await _storage.delete(key: key);
+    } on PlatformException {
+      // A Mac refuses to delete a value that does not exist.
+      if (await _storage.containsKey(key: key)) rethrow;
+    }
+  }
 
   /// A browser fails in its own way, for example on a page without HTTPS. The
   /// callers know only the exception of the other systems.

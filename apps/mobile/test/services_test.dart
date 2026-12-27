@@ -17,10 +17,12 @@ import 'package:ai_guardian/services/password_tools.dart';
 import 'package:ai_guardian/services/qr_image.dart';
 import 'package:ai_guardian/services/scan_report.dart';
 import 'package:ai_guardian/services/scan_service.dart';
+import 'package:ai_guardian/services/secret_store.dart';
 import 'package:ai_guardian/services/security_engine.dart';
 import 'package:ai_guardian/services/settings_file.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,6 +31,30 @@ import 'support.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'a secret that a Mac refuses to delete counts only if it stays',
+    () async {
+      const channel = MethodChannel(
+        'plugins.it_nomads.com/flutter_secure_storage',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      var exists = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'containsKey') return exists;
+        throw PlatformException(code: 'Unexpected security result code');
+      });
+
+      await const SystemSecretStore().write('');
+      exists = true;
+      await expectLater(
+        const SystemSecretStore().write(''),
+        throwsA(isA<PlatformException>()),
+      );
+    },
+  );
 
   group('device history', () {
     late Directory folder;

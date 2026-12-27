@@ -12,12 +12,31 @@ foreach ($i in 1..60) {
 if ($app.MainWindowTitle -ne "AI Guardian") { throw "Window: '$($app.MainWindowTitle)'" }
 Start-Sleep 10
 
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$image = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
-[System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+# The window itself: a message of Windows may lie over it.
+Add-Type -ReferencedAssemblies System.Drawing @'
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+public static class Window {
+    struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr target, uint flags);
+    public static void Save(IntPtr window, string file) {
+        Rect rect;
+        GetWindowRect(window, out rect);
+        using (var image = new Bitmap(rect.Right - rect.Left, rect.Bottom - rect.Top)) {
+            using (var graphics = Graphics.FromImage(image)) {
+                var target = graphics.GetHdc();
+                PrintWindow(window, target, 2); // 2: with the parts that the graphics card draws
+                graphics.ReleaseHdc(target);
+            }
+            image.Save(file);
+        }
+    }
+}
+'@
 New-Item -ItemType Directory -Force (Split-Path $Picture) | Out-Null
-$image.Save("$PWD\$Picture")
+[Window]::Save($app.MainWindowHandle, "$PWD\$Picture")
 $app.Refresh()
 Write-Host "Memory: $([math]::Round($app.WorkingSet64 / 1MB)) MB"
 
