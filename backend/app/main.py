@@ -85,6 +85,8 @@ async def lifespan(_: FastAPI):
         ", ".join(name for name in _KEYS if os.getenv(name)) or "none")
     # Links and messages can be checked without the database, so the start does not wait for ever.
     database = asyncio.create_task(_until_the_database_opens())
+    # Meanwhile, because the first person after a pause waits for all of this.
+    model = asyncio.create_task(asyncio.to_thread(load_configured_classifier))
     before = {database}
     if gmail.server_sleeps():
         # Between requests there is no time for a download.
@@ -93,7 +95,7 @@ async def lifespan(_: FastAPI):
     if database.done():
         database.result()  # A migration that fails must stop the start.
     # Reading the model can take longer than a client waits for its first check.
-    load_configured_classifier()
+    await model
     tokens = access_tokens()
     if is_production() and not tokens:
         logger.error("API_PRODUCTION is enabled without API_AUTH_TOKEN; requests will be refused")
