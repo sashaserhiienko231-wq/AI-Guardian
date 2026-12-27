@@ -47,6 +47,7 @@ and `web` hold only what a system demands; everything else is in `lib`.
 | Camera | `qr_camera.dart`: Android, iOS, macOS, browsers; the scanner of the browser is served by the own server |
 | Mail check in the background | `mail_notifier.dart`: WorkManager on Android, BGTaskScheduler on iOS; elsewhere while open |
 | One window | Windows and Linux show the open window; macOS and phones do it themselves |
+| Size and place of the window | `window.ini` next to the history on Windows and Linux, there only the size; macOS keeps them itself |
 
 ### Packages and systems
 

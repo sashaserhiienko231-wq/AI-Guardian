@@ -12,6 +12,9 @@ struct _MyApplication {
   char** dart_entrypoint_arguments;
   FlMethodChannel* window_channel;
   FlMethodChannel* clipboard_channel;
+  // The size of the window while it is not maximized.
+  int width;
+  int height;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -67,6 +70,33 @@ static void clipboard_call_cb(FlMethodChannel* channel, FlMethodCall* call,
                               image_received_cb, g_object_ref(call));
 }
 
+// The size of the window, next to the other data of this person.
+static gchar* window_file() {
+  return g_build_filename(g_get_user_data_dir(), APPLICATION_ID, "window.ini",
+                          nullptr);
+}
+
+static void window_resized_cb(GtkWindow* window, GdkRectangle* allocation,
+                              gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  if (!gtk_window_is_maximized(window)) {
+    gtk_window_get_size(window, &self->width, &self->height);
+  }
+}
+
+static gboolean window_closed_cb(GtkWindow* window, GdkEvent* event,
+                                 gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  g_autofree gchar* path = window_file();
+  g_autoptr(GKeyFile) file = g_key_file_new();
+  g_key_file_set_integer(file, "window", "width", self->width);
+  g_key_file_set_integer(file, "window", "height", self->height);
+  g_key_file_set_boolean(file, "window", "maximized",
+                         gtk_window_is_maximized(window));
+  g_key_file_save_to_file(file, path, nullptr);
+  return FALSE;  // Flutter closes the window.
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -117,7 +147,24 @@ static void my_application_activate(GApplication* application) {
     gtk_window_set_title(window, "AI Guardian");
   }
 
-  gtk_window_set_default_size(window, 1280, 800);
+  // The size of the last time. The place belongs to the desktop: Wayland tells
+  // it to nobody.
+  g_autofree gchar* path = window_file();
+  g_autoptr(GKeyFile) file = g_key_file_new();
+  g_key_file_load_from_file(file, path, G_KEY_FILE_NONE, nullptr);
+  self->width = g_key_file_get_integer(file, "window", "width", nullptr);
+  self->height = g_key_file_get_integer(file, "window", "height", nullptr);
+  if (self->width <= 0 || self->height <= 0) {
+    self->width = 1280;
+    self->height = 800;
+  }
+  gtk_window_set_default_size(window, self->width, self->height);
+  if (g_key_file_get_boolean(file, "window", "maximized", nullptr)) {
+    gtk_window_maximize(window);
+  }
+  g_signal_connect(window, "size-allocate", G_CALLBACK(window_resized_cb),
+                   self);
+  g_signal_connect(window, "delete-event", G_CALLBACK(window_closed_cb), self);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(

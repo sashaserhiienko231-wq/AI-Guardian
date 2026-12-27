@@ -16,6 +16,8 @@
 - The browser version. The server hands it out under its own address, so there is nothing to install
   and nothing to configure. The checks run in the page itself.
 - The process check works on macOS and Linux with rules of their own.
+- On a computer the window opens again where it was and as large as it was. On Linux the desktop
+  chooses the place.
 - An Android App Bundle for Google Play.
 - A script for every platform, and GitHub Actions that build, start, and test all versions.
 
