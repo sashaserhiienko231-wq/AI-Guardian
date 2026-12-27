@@ -28,6 +28,9 @@ if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
   sign --entitlements macos/Runner/Release.entitlements "$app"
 fi
 codesign --verify --deep --strict "$app"
+if codesign --display --entitlements - "$app" 2>/dev/null | grep get-task-allow > /dev/null; then
+  fail "This build lets debuggers read its memory, see macos/Runner/Configs/Release.xcconfig."
+fi
 
 image="$root/build/AI-Guardian-macOS.dmg"
 folder=$(mktemp -d)

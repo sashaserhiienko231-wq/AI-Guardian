@@ -25,7 +25,8 @@ open "$app"
 sleep 2
 [ "$(pgrep -x 'AI Guardian')" = "$running" ]
 
-osascript -e 'quit app "AI Guardian"'
+# Flutter asks the application first, answers "User canceled", and quits a moment later.
+osascript -e 'quit app "AI Guardian"' || true
 for _ in $(seq 15); do pgrep -x 'AI Guardian' > /dev/null || break; sleep 1; done
 if pgrep -x 'AI Guardian'; then echo "The program did not close." >&2; exit 1; fi
 if ls ~/Library/Logs/DiagnosticReports/AI\ Guardian* 2>/dev/null; then
