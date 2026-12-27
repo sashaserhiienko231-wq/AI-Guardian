@@ -776,8 +776,8 @@ class AppStrings {
     'У файлі .env сервера бракує: ${names.join(', ')}. Усі кроки описано в docs/GMAIL_SETUP.md.',
   );
   String get mailInvitation => _text(
-    'After you sign in at Google, the server regularly checks new mail for fraud and shows only the suspicious messages.',
-    'Після входу в Google сервер регулярно перевірятиме нові листи на ознаки шахрайства й показуватиме лише підозрілі.',
+    'After you sign in at Google, new mail is regularly checked for fraud while AI Guardian is open. Messages that arrive in between are checked at the next start. Only the suspicious ones are shown.',
+    'Після входу в Google нові листи регулярно перевіряються на ознаки шахрайства, поки AI Guardian відкритий. Ті, що надійдуть між запусками, перевіряться під час наступного. Показуються лише підозрілі.',
   );
   String get mailReadOnly => _text(
     'Reading only. Messages cannot be sent, changed or deleted.',

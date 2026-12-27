@@ -66,8 +66,10 @@ function Get-SecretVersion([string]$Name) {
     Get-SecretVersions $Name | Where-Object State -eq "ENABLED" | Select-Object -First 1 -ExpandProperty Number
 }
 
+# Asked for as Base64, because PowerShell would hide a mark of the encoding at the start.
 function Get-SecretValue([string]$Name, [string]$Number) {
-    Invoke-Gcloud secrets versions access $Number "--secret=$Name"
+    $data = Invoke-Gcloud secrets versions access $Number "--secret=$Name" "--format=get(payload.data)"
+    [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($data.Replace('-', '+').Replace('_', '/')))
 }
 
 # Stores a new version and returns its number.
@@ -77,7 +79,12 @@ function Add-SecretValue([string]$Name, [string]$Value) {
         "secrets versions add $Name --data-file=- --project=$Project --quiet"
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true
-    $process = [System.Diagnostics.Process]::Start($start)
+    $encoding = [Console]::InputEncoding
+    try {
+        # In a console with UTF-8, .NET would write the mark of the encoding first.
+        [Console]::InputEncoding = [System.Text.Encoding]::ASCII
+        $process = [System.Diagnostics.Process]::Start($start)
+    } finally { [Console]::InputEncoding = $encoding }
     $bytes = [System.Text.Encoding]::ASCII.GetBytes($Value)
     $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
     $process.StandardInput.Close()

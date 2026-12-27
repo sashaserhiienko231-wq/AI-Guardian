@@ -35,15 +35,23 @@ class _ServerCardState extends ConsumerState<ServerCard> {
   String? _addressError;
   String? _keyError;
   ({String text, bool success})? _outcome;
+  int _addressLength = 0;
 
   @override
   void initState() {
     super.initState();
-    _address.addListener(_takeInvitation);
+    _address.addListener(_addressChanged);
   }
 
   /// Divides a pasted invitation at once, so that the token is not left visible.
-  void _takeInvitation() {
+  /// Where a typed one ends is only known when the person saves it.
+  void _addressChanged() {
+    final added = _address.text.length - _addressLength;
+    _addressLength = _address.text.length;
+    if (added > 1) _divideInvitation();
+  }
+
+  void _divideInvitation() {
     final invitation = ServerSettings.invitation(_address.text);
     if (invitation == null) return;
     _token.text = invitation.token;
@@ -60,6 +68,7 @@ class _ServerCardState extends ConsumerState<ServerCard> {
 
   Future<void> _save() async {
     final strings = widget.strings;
+    _divideInvitation();
     final url = ServerSettings.normalize(_address.text);
     if (url == null || url.isEmpty) {
       setState(() {

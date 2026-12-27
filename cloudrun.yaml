@@ -33,12 +33,13 @@ spec:
             limits:
               cpu: "1"
               memory: 512Mi
+          # Asked every second, because the first person after a pause waits for this answer.
           startupProbe:
             httpGet:
               path: /health
-            periodSeconds: 5
-            timeoutSeconds: 5
-            failureThreshold: 24
+            periodSeconds: 1
+            timeoutSeconds: 1
+            failureThreshold: 120
           env:
             - name: API_PRODUCTION
               value: "true"

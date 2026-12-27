@@ -621,6 +621,28 @@ void main() {
     expect(find.text('Захист Gmail'), findsOneWidget);
   });
 
+  desktopTest('an invitation typed by hand keeps the end of its token', (
+    tester,
+  ) async {
+    final app = await start(tester);
+    await open(tester, 'Налаштування');
+    final field = find.byKey(const Key('server-address'));
+    String address() => tester.widget<TextField>(field).controller!.text;
+    await tester.enterText(field, '');
+    for (final letter in 'aiguardian://typed.example.com/#${'n' * 43}'.split(
+      '',
+    )) {
+      await tester.enterText(field, address() + letter);
+    }
+    await tapVisible(tester, find.text('Зберегти й перевірити'));
+    expect(address(), 'https://typed.example.com');
+    expect(app.secrets.token, 'n' * 43);
+    expect(
+      app.preferences.getString('server_url'),
+      'https://typed.example.com',
+    );
+  });
+
   desktopTest('a person can delete everything of theirs from the server', (
     tester,
   ) async {
