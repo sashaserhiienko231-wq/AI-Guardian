@@ -12,18 +12,17 @@ from dataclasses import dataclass, field
 from email.errors import HeaderParseError
 from email.header import decode_header, make_header
 from html.parser import HTMLParser
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
 
 from app.services.rules import Findings, risk_category
 from app.services.security import (
-    EMAIL_RULES, TEXT_SIGNS, URL_RULES, UrlValidationError, add_link_reputation, analyze_url_offline,
+    EMAIL_RULES, MAX_REDIRECTS, TEXT_SIGNS, URL_RULES, UrlValidationError, analyze_url_offline,
     collect_email_findings, email_result, extract_links, is_official_domain, names_risky_file,
-    split_registrable,
+    redirects, split_registrable,
 )
 
 MAX_TEXT = 100_000
 MAX_LINKS = 500
-MAX_REDIRECTS = 3
 _AUTHENTICATION_SERVER = re.compile(r"\s*mx\.google\.com\s*;", re.I)
 
 # A verdict needs signs of two different kinds. An exception is made for signs
@@ -177,27 +176,13 @@ def _is_risky_attachment(name: str) -> bool:
                             or names_risky_file(name.lower()))
 
 
-def _redirects(url: str) -> list[tuple[str, str]]:
-    """Web addresses in the parameters of a link, also nested ones, as (from, to)."""
-    steps: list[tuple[str, str]] = []
-    queue = [url]
-    # One step above the limit is enough to know that there are too many.
-    while queue and len(steps) <= MAX_REDIRECTS:
-        link = queue.pop()
-        targets = [unquote(target) for target in re.findall(
-            r"[?&][^=&#]{1,40}=(https?(?::|%3a)[^&#]*)", link, re.I)]
-        steps += [(link, target) for target in targets]
-        queue += targets
-    return steps
-
-
 def _is_usual_in_confirmed_mail(url: str, own_site: str) -> bool:
     """No sign except a long service address or a redirect that hides nothing.
 
     Such a redirect stays on one site, or it starts or ends on the site of the sender.
     Every address on the way must be fine as a direct link.
     """
-    steps = _redirects(url)
+    steps = redirects(url)
     if len(steps) > MAX_REDIRECTS:
         return False
     for start, target in steps:
@@ -241,9 +226,6 @@ def analyze_message(message: MailMessage) -> dict:
                 _is_usual_in_confirmed_mail(link, own_site) for link in links):
             expected.add("SUSPICIOUS_LINK")
         findings.codes = [code for code in findings.codes if code not in expected]
-    # Known threats are also found behind a redirect.
-    add_link_reputation(
-        [*links, *(target for link in links for _, target in _redirects(link)[:MAX_REDIRECTS])], findings)
 
     result = email_result(findings, domain)
     kinds = sum(bool(kind & set(findings.codes)) for kind in _KINDS)

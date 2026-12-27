@@ -57,6 +57,9 @@
 - Ubisoft is a known service: its confirmed mail is not marked, and imitations are.
 - The history, statistics, and lessons on a server were shared by everybody who used it.
 - Connecting another Google account revokes the permission of the previous one.
+- The links of a pasted message and of the text in a QR code are now compared with the lists of
+  phishing sites and with Google Safe Browsing. Until now this happened only for Gmail and for
+  single addresses. A known site is also recognised with an unusual port.
 - Messages of Google Classroom are no longer called dangerous. A downloaded list of phishing sites
   names an address that Google itself uses in its notifications. Such entries for the own addresses
   of known services are left out; pages of strangers on their storages are still reported.

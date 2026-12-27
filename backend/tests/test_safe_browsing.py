@@ -6,8 +6,7 @@ import httpx
 import pytest
 
 from app.services import protection, safe_browsing
-from app.services.rules import Findings
-from app.services.security import add_link_reputation, analyze_url, extract_links
+from app.services.security import analyze_email, analyze_url
 
 KEY = "secret-browsing-key"
 TEST_PAGE = protection.SAFE_BROWSING_TEST
@@ -178,15 +177,13 @@ def test_a_broken_link_cannot_hide_a_dangerous_one(browsing, broken):
 
 
 def test_the_links_of_a_message_are_checked_together(browsing):
-    def found(text: str) -> list[str]:
-        findings = Findings()
-        add_link_reputation(extract_links(text), findings)
-        return findings.codes
+    def found(text: str) -> bool:
+        return "SAFE_BROWSING" in codes(analyze_email("", text, ""))
 
-    assert found(f"Дивіться: https://site.com/a, http://my_shop.example.com:8443/pay та {TEST_PAGE}") == ["SAFE_BROWSING"]
+    assert found(f"Дивіться: https://site.com/a, http://my_shop.example.com:8443/pay та {TEST_PAGE}")
     # Unusual ports and names are refused in the scanner, but a browser would open them.
     assert browsing.asked == [["https://site.com/a", "http://my_shop.example.com/pay", TEST_PAGE]]
-    assert found("Рахунок: https://site.com/b") == [] == found("Без посилань") and len(browsing.asked) == 2
+    assert not found("Рахунок: https://site.com/b") and not found("Без посилань") and len(browsing.asked) == 2
 
 
 def test_many_links_are_divided_as_google_requires(browsing):

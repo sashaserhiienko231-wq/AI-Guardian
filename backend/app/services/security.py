@@ -132,29 +132,8 @@ def validate_public_url(raw_url: str) -> str:
         return _resolve(ascii_host, port)
 
 
-# --------------------------------------------------------------------------
-# Reputation sources
-# --------------------------------------------------------------------------
-
 def _belongs_to(host: str, domain: str) -> bool:
     return host == domain or host.endswith("." + domain)
-
-
-def add_link_reputation(links: list[str], findings: Findings) -> None:
-    """Look links up in the lists of known threats without contacting their sites.
-
-    Even a DNS request could tell the author of a message that it was read.
-    """
-    for link in links:
-        try:
-            host = analyze_url_offline(link)["target"]
-        except UrlValidationError:
-            continue
-        if is_blocklisted(host):
-            findings.add("LOCAL_BLOCKLIST")
-            break
-    if safe_browsing.any_dangerous(links[:500]):
-        findings.add("SAFE_BROWSING")
 
 
 # --------------------------------------------------------------------------
@@ -417,13 +396,41 @@ def _link_score(url: str) -> tuple[int, str]:
     return result["risk_score"], result["target"]
 
 
+MAX_REDIRECTS = 3
+
+
+def redirects(url: str) -> list[tuple[str, str]]:
+    """Web addresses in the parameters of a link, also nested ones, as (from, to)."""
+    steps: list[tuple[str, str]] = []
+    queue = [url]
+    # One step above the limit is enough to know that there are too many.
+    while queue and len(steps) <= MAX_REDIRECTS:
+        link = queue.pop()
+        targets = [unquote(target) for target in re.findall(
+            r"[?&][^=&#]{1,40}=(https?(?::|%3a)[^&#]*)", link, re.I)]
+        steps += [(link, target) for target in targets]
+        queue += targets
+    return steps
+
+
 def _score_links(links: list[str], findings: Findings) -> list[tuple[int, str]]:
+    """Judge the links of a text by their form and by the lists of known threats.
+
+    Their sites are not contacted: even a DNS request could tell the author that
+    the text was read.
+    """
     scored = [_link_score(link) for link in links]
     worst = max((score for score, _ in scored), default=0)
     if worst >= 40:
         findings.add("DANGEROUS_LINK")
     elif worst >= 20:
         findings.add("SUSPICIOUS_LINK")
+    # Known threats are also found behind a redirect.
+    targets = [target for link in links for _, target in redirects(link)[:MAX_REDIRECTS]]
+    if is_blocklisted(*{host for _, host in [*scored, *map(_link_score, targets)]}):
+        findings.add("LOCAL_BLOCKLIST")
+    if safe_browsing.any_dangerous([*links, *targets][:500]):
+        findings.add("SAFE_BROWSING")
     return scored
 
 
