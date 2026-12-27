@@ -238,6 +238,20 @@ def test_links_inside_a_text_are_looked_up(client, lists, monkeypatch, kind, fie
     assert "LOCAL_BLOCKLIST" in {item["code"] for item in found["indicators"]} and found["risk_score"] >= 40
 
 
+@pytest.mark.parametrize(("kind", "field"), [("url", "url"), ("qr", "content")])
+def test_the_scanner_looks_behind_a_redirect(client, lists, kind, field):
+    threat_lists.refresh()
+
+    def codes(target: str) -> set[str]:
+        found = client.post(f"/api/v1/scanner/{kind}", json={field: f"https://www.google.com/url?q={target}"}).json()
+        return {item["code"] for item in found["indicators"]}
+
+    listed = {"REDIRECT_PARAM", "LOCAL_BLOCKLIST"}
+    assert codes("https%3A%2F%2Flogin.bad-shop-7.example%2Fpay") == listed
+    assert codes("https://site.com/?next=https://bad-shop-7.example:8443/") == listed
+    assert codes("https%3A%2F%2Fgarden.com%2F") == codes("https://localhost/") == {"REDIRECT_PARAM"}
+
+
 @pytest.mark.parametrize(("answer", "error"), [
     ("<!DOCTYPE html>\n" + "<p>Sign in to continue</p>\n" * 2000, "unexpected_content"),
     ("", "unexpected_content"), ("\n".join(DOMAINS[:20]), "unexpected_content"),

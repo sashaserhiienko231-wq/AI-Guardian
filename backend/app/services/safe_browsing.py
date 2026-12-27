@@ -238,11 +238,11 @@ def any_dangerous(urls: list[str]) -> bool | None:
     return False if complete else None
 
 
-def check(url: str) -> str:
+def check(*urls: str) -> str:
     """``not_configured``, ``unavailable``, ``clean`` or ``unsafe``. No answer is never clean."""
     if not is_configured():
         return "not_configured"
-    return {None: "unavailable", False: "clean", True: "unsafe"}[any_dangerous([url])]
+    return {None: "unavailable", False: "clean", True: "unsafe"}[any_dangerous(list(urls))]
 
 
 def facts(exchange: Exchange | None = None) -> dict[str, Any]:

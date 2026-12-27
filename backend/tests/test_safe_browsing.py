@@ -71,6 +71,8 @@ def test_a_dangerous_page_is_told_from_a_harmless_one(browsing):
     assert safe_browsing.check("https://www.google.com/") == "clean"
     result = analyze_url(TEST_PAGE)
     assert "SAFE_BROWSING" in codes(result) and result["checks"]["safe_browsing"] == "unsafe"
+    hidden = analyze_url(f"https://www.google.com/url?q={quote(TEST_PAGE, safe='')}")
+    assert "SAFE_BROWSING" in codes(hidden) and hidden["checks"]["safe_browsing"] == "unsafe"
     assert result["risk_category"] == "Critical"
 
 
