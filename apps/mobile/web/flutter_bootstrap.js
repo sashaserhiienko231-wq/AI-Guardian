@@ -14,7 +14,9 @@ addEventListener('flutter-first-frame', () => {
   document.querySelector('flt-semantics-placeholder')?.setAttribute('aria-label',
     'Увімкнути опис для екранного диктора. Turn on the description for screen readers.');
   // Otherwise Chrome on Android moves the whole page up, with its title, to make room for the keyboard.
-  document.querySelector('meta[name=viewport]').content += ', interactive-widget=resizes-content';
+  if (navigator.userAgent.includes('Android')) {
+    document.querySelector('meta[name=viewport]').content += ', interactive-widget=resizes-content';
+  }
 }, { once: true });
 // The loader is silent about files that did not arrive.
 addEventListener('error', (event) => event.target.tagName === 'SCRIPT' && failed(), true);

@@ -212,7 +212,8 @@ def test_a_phone_is_used_with_a_finger(person, browser):
     # A screen reader presses the middle of a button that nobody sees. Then the page describes itself.
     reader = person(**browser[2])
     reader.open("/link")
-    reader.page.get_by_role("button", name="екранного диктора").tap(force=True)
+    if browser[0] != "webkit":  # On Linux it does not pass for an iPhone, and a computer needs no button.
+        reader.page.get_by_role("button", name="екранного диктора").tap(force=True)
     field = reader.page.get_by_role("textbox").first.bounding_box()
     reader.page.get_by_role("tab", name="Історія").tap()
     reader.shows("Історія загроз")
@@ -281,6 +282,13 @@ def test_both_themes(person):
     me.open("/dashboard")
     me.page.wait_for_timeout(1000)
     assert me.brightness() > 180, "the choice is remembered"
+
+    me.open("/settings")
+    me.page.get_by_role("switch", name="Як у системі").click()
+    for theme, right in ("dark", lambda light: light < 60), ("light", lambda light: light > 180):
+        me.page.emulate_media(color_scheme=theme)
+        me.page.wait_for_timeout(1000)
+        assert right(me.brightness()), f"the system is {theme}"
 
 
 @pytest.mark.parametrize("width, height", [(390, 844), (820, 1180), (1920, 1080)])

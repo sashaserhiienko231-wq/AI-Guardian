@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -102,8 +103,35 @@ class LocaleController extends _BoolPreference {
   LocaleController() : super(languageKey, fallback: true);
 }
 
-class DarkThemeController extends _BoolPreference {
+class SystemThemeController extends _BoolPreference {
+  SystemThemeController() : super('system_theme', fallback: false);
+}
+
+/// The theme on the screen: the chosen one, or the one of the system.
+class DarkThemeController extends _BoolPreference with WidgetsBindingObserver {
   DarkThemeController() : super('dark_theme', fallback: true);
+
+  bool get _systemIsDark =>
+      WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+      Brightness.dark;
+
+  @override
+  bool build() {
+    if (!ref.watch(systemThemeProvider)) return super.build();
+    WidgetsBinding.instance.addObserver(this);
+    ref.onDispose(() => WidgetsBinding.instance.removeObserver(this));
+    return _systemIsDark;
+  }
+
+  @override
+  void didChangePlatformBrightness() => state = _systemIsDark;
+
+  /// Who chooses a theme does not want the one of the system any more.
+  @override
+  void set(bool value) {
+    super.set(value);
+    ref.read(systemThemeProvider.notifier).set(false);
+  }
 }
 
 class ReduceMotionController extends _BoolPreference {
@@ -116,6 +144,9 @@ class SidebarController extends _BoolPreference {
 
 final localeProvider = NotifierProvider<LocaleController, bool>(
   LocaleController.new,
+);
+final systemThemeProvider = NotifierProvider<SystemThemeController, bool>(
+  SystemThemeController.new,
 );
 final darkThemeProvider = NotifierProvider<DarkThemeController, bool>(
   DarkThemeController.new,

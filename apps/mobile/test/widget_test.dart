@@ -1147,6 +1147,37 @@ void main() {
       });
     }
 
+    testWidgets('the theme follows the system until somebody chooses one', (
+      tester,
+    ) async {
+      final system = tester.platformDispatcher;
+      addTearDown(system.clearPlatformBrightnessTestValue);
+      Future<void> expectTheme(Brightness device, Brightness shown) async {
+        system.platformBrightnessTestValue = device;
+        await tester.pumpAndSettle();
+        final page = tester.element(find.byType(PageHeading));
+        expect(Theme.of(page).brightness, shown);
+      }
+
+      final app = await TestApp.create();
+      await app.pump(tester, size: const Size(1280, 900));
+      GoRouter.of(tester.element(find.byType(AppShell))).go('/settings');
+      await tester.pumpAndSettle();
+      await expectTheme(Brightness.light, Brightness.dark);
+
+      await tapVisible(
+        tester,
+        find.widgetWithText(AppSwitchRow, 'Як у системі'),
+      );
+      await expectTheme(Brightness.light, Brightness.light);
+      await expectTheme(Brightness.dark, Brightness.dark);
+
+      await tapVisible(tester, find.byTooltip('Світла тема'));
+      await expectTheme(Brightness.dark, Brightness.light);
+      expect(app.preferences.getBool('system_theme'), isFalse);
+      expect(app.preferences.getBool('dark_theme'), isFalse);
+    });
+
     group('the system bars of Android', () {
       void expectReadable(Brightness theme, String place) {
         final icons = theme == Brightness.dark
